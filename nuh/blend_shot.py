@@ -67,12 +67,12 @@ H = np.array([-0.0585, 0.03, -0.0095])  # where the stalk leaves the branch
 STEEPEN = math.radians(34.0)  # the leaf hangs a little steeper than the old frame
 TILT = math.radians(50.0)  # its face turned up to the sky, so rain can land on it
 TIP_PX = (1185, 650)  # where the tip sits in the frame
-MOON_PX = (1565, 330)  # the moon, up and to the right of the tip
+MOON_PX = (1560, 395)  # the moon, up and to the right of the tip
 MOON_DEG = 7.0  # its apparent size
 MOON_STRENGTH = 0.42  # its brightness: below clipping, so its face keeps its detail
 CLOUD_BAND = (0.2, -0.6, -12.0)  # a band of cloud across the moon: strength, offset (moon radii), angle (deg)
 CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
-FSTOP = 8.0  # stopped down from 5.6: tighter bokeh, so rain behind the leaf reads
+FSTOP = 22.0  # stopped well down, as macro often is: the moon and clouds keep their shapes
 SHUTTER = 0.5  # of a frame: 180 degrees at 96 fps, 1/192 s: rain draws streaks
 
 # ---------------------------------------------------------------- water
@@ -586,14 +586,54 @@ def build(samples=96, scale=100):
     mxs.inputs["Fac"].default_value = 0.5
     nt.links.new(pr.outputs[0], mxs.inputs[1])
     nt.links.new(tl.outputs[0], mxs.inputs[2])
-    nt.links.new(mxs.outputs[0], o_.inputs["Surface"])
+    # a leaf's outline, not a rectangle: pointed at both ends, widest a little below the middle
+    tco = nt.nodes.new("ShaderNodeTexCoord")
+    sxy = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tco.outputs["Object"], sxy.inputs[0])
+    x2 = nt.nodes.new("ShaderNodeMath")
+    x2.operation = "MULTIPLY"
+    x2.inputs[1].default_value = 2.0
+    nt.links.new(sxy.outputs[0], x2.inputs[0])
+    sq_ = nt.nodes.new("ShaderNodeMath")
+    sq_.operation = "POWER"
+    sq_.inputs[1].default_value = 2.0
+    nt.links.new(x2.outputs[0], sq_.inputs[0])
+    om = nt.nodes.new("ShaderNodeMath")
+    om.operation = "SUBTRACT"
+    om.inputs[0].default_value = 1.0
+    nt.links.new(sq_.outputs[0], om.inputs[1])
+    cl = nt.nodes.new("ShaderNodeMath")
+    cl.operation = "MAXIMUM"
+    cl.inputs[1].default_value = 0.0
+    nt.links.new(om.outputs[0], cl.inputs[0])
+    hw_ = nt.nodes.new("ShaderNodeMath")
+    hw_.operation = "POWER"
+    hw_.inputs[1].default_value = 1.1
+    nt.links.new(cl.outputs[0], hw_.inputs[0])
+    hw2 = nt.nodes.new("ShaderNodeMath")
+    hw2.operation = "MULTIPLY"
+    hw2.inputs[1].default_value = 0.5
+    nt.links.new(hw_.outputs[0], hw2.inputs[0])
+    ay = nt.nodes.new("ShaderNodeMath")
+    ay.operation = "ABSOLUTE"
+    nt.links.new(sxy.outputs[1], ay.inputs[0])
+    inside = nt.nodes.new("ShaderNodeMath")
+    inside.operation = "LESS_THAN"
+    nt.links.new(ay.outputs[0], inside.inputs[0])
+    nt.links.new(hw2.outputs[0], inside.inputs[1])
+    clear_ = nt.nodes.new("ShaderNodeBsdfTransparent")
+    cut = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(inside.outputs[0], cut.inputs["Fac"])
+    nt.links.new(clear_.outputs[0], cut.inputs[1])
+    nt.links.new(mxs.outputs[0], cut.inputs[2])
+    nt.links.new(cut.outputs[0], o_.inputs["Surface"])
     water = C.water_material()
     pv_, pf_ = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)], [(0, 1, 2, 3)]
     bead_v, bead_f = sphere_mesh("bb", 1.0, 16, 8)
     k = tries = 0
     while k < 46 and tries < 2000:
         tries += 1
-        D = float(r.uniform(0.25, 2.5))
+        D = float(r.uniform(0.6, 3.5))
         z = -D
         sx = (C.CAM_Z - z) * C.HFOV_T * 1.3
         sy = (C.CAM_Z - z) * C.VFOV_T * 1.3
