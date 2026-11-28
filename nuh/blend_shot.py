@@ -67,9 +67,10 @@ H = np.array([-0.0585, 0.03, -0.0095])  # where the stalk leaves the branch
 STEEPEN = math.radians(34.0)  # the leaf hangs a little steeper than the old frame
 TILT = math.radians(50.0)  # its face turned up to the sky, so rain can land on it
 TIP_PX = (1185, 650)  # where the tip sits in the frame
-MOON_PX = (1235, 735)  # the moon sits behind the hanging drop: the drop shows it refracted, and falls across it
+MOON_PX = (1490, 400)  # the moon, up and to the right of the tip
+CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
 FSTOP = 8.0  # stopped down from 5.6: tighter bokeh, so rain behind the leaf reads
-SHUTTER = 0.25  # of a frame: 90 degrees at 96 fps, 1/384 s
+SHUTTER = 0.5  # of a frame: 180 degrees at 96 fps, 1/192 s: rain draws streaks
 
 # ---------------------------------------------------------------- water
 THETA = math.radians(95)  # contact angle on the waxy leaf
@@ -545,6 +546,7 @@ def build(samples=96, scale=100):
     mv, mf = sphere_mesh("moon", moon_r, 192, 96)
     moon = mesh_object("moon", mv, mf, C.simple_material("moon", None, emission=(0.82, 0.88, 1.0), strength=14.0), root)
     moon.location = cam_o + md * 120.0
+    clouds(root, cam_o, md)
     sun_d = bpy.data.lights.new("moonlight", "SUN")
     sun_d.energy = 3.0
     sun_d.color = (0.78, 0.86, 1.0)
@@ -555,7 +557,7 @@ def build(samples=96, scale=100):
     # a streetlamp 2.5 m behind the tree, off frame upper left. The tree's canopy shades the leaf and
     # the water around it from the lamp (light linking stands in for that shadow): it lights the rain.
     st_d = bpy.data.lights.new("streetlamp", "AREA")
-    st_d.energy, st_d.size, st_d.color = 20000.0, 0.3, (1.0, 0.78, 0.5)
+    st_d.energy, st_d.size, st_d.color = 150000.0, 1.0, (1.0, 0.78, 0.5)
     street = link(bpy.data.objects.new("streetlamp", st_d), root)
     street.location = (cx - 0.9, cy + 0.7, -2.5)
     street.rotation_mode = "QUATERNION"
@@ -737,6 +739,113 @@ def build(samples=96, scale=100):
     compositor(sc)
     sc.frame_set(F0)
     return sc
+
+
+def clouds(root, cam_o, md, dist=110.0):
+    """Night clouds between us and the moon: a sheet 110 m out, transparent where the sky is
+    clear, moonlit where it is not, brightest on thin edges near the moon (the silver lining).
+    The lens, focused at 33 cm, blurs it by ~2 degrees, as it would."""
+    w_, h_ = 2 * dist * C.HFOV_T * 1.6, 2 * dist * C.VFOV_T * 1.6
+    centre = cam_o + Vector((0, 0, -dist))
+    me = bpy.data.meshes.new("clouds")
+    me.from_pydata([(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)], [], [(0, 1, 2, 3)])
+    m = bpy.data.materials.new("clouds")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    N, L = nt.nodes, nt.links
+    out = N.new("ShaderNodeOutputMaterial")
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    L.new(tc.outputs["Object"], sep.inputs[0])
+    vec = N.new("ShaderNodeCombineXYZ")  # metres on the sheet, stretched sideways: layered night cloud
+    for i, k in ((0, w_ * 0.45), (1, h_ * 1.0)):
+        mul = N.new("ShaderNodeMath")
+        mul.operation = "MULTIPLY"
+        mul.inputs[1].default_value = k / 10.0
+        L.new(sep.outputs[i], mul.inputs[0])
+        L.new(mul.outputs[0], vec.inputs[i])
+    vec.inputs[2].default_value = 0.0
+    off = N.new("ShaderNodeVectorMath")
+    off.operation = "ADD"
+    off.inputs[1].default_value = CLOUD_OFFSET
+    L.new(vec.outputs[0], off.inputs[0])
+    nz = N.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 1.1
+    nz.inputs["Detail"].default_value = 9.0
+    nz.inputs["Roughness"].default_value = 0.62
+    nz.inputs["Distortion"].default_value = 0.35
+    L.new(off.outputs[0], nz.inputs["Vector"])
+    dens = N.new("ShaderNodeMapRange")
+    dens.interpolation_type = "SMOOTHSTEP"
+    dens.inputs["From Min"].default_value = 0.47
+    dens.inputs["From Max"].default_value = 0.66
+    L.new(nz.outputs["Fac"], dens.inputs["Value"])
+    # distance from the moon on the sheet
+    hit = cam_o + md * (dist / abs(md.z))
+    mxy = ((hit.x - centre.x) / w_, (hit.y - centre.y) / h_, 0.0)
+    dv = N.new("ShaderNodeVectorMath")
+    dv.operation = "DISTANCE"
+    dv.inputs[1].default_value = mxy
+    L.new(tc.outputs["Object"], dv.inputs[0])
+    rr = N.new("ShaderNodeMath")
+    rr.operation = "MULTIPLY"
+    rr.inputs[1].default_value = w_ / 6.0  # glow falls off over ~6 m of sheet
+    L.new(dv.outputs["Value"], rr.inputs[0])
+    sq = N.new("ShaderNodeMath")
+    sq.operation = "POWER"
+    sq.inputs[1].default_value = 2.0
+    L.new(rr.outputs[0], sq.inputs[0])
+    one = N.new("ShaderNodeMath")
+    one.operation = "ADD"
+    one.inputs[1].default_value = 1.0
+    L.new(sq.outputs[0], one.inputs[0])
+    glow = N.new("ShaderNodeMath")
+    glow.operation = "DIVIDE"
+    glow.inputs[0].default_value = 1.0
+    L.new(one.outputs[0], glow.inputs[1])
+    # silver lining: thin cloud (density near 0.5) lit most
+    inv = N.new("ShaderNodeMath")
+    inv.operation = "SUBTRACT"
+    inv.inputs[0].default_value = 1.0
+    L.new(dens.outputs["Result"], inv.inputs[1])
+    thin = N.new("ShaderNodeMath")
+    thin.operation = "MULTIPLY"
+    L.new(dens.outputs["Result"], thin.inputs[0])
+    L.new(inv.outputs[0], thin.inputs[1])
+    lin = N.new("ShaderNodeMath")
+    lin.operation = "MULTIPLY_ADD"
+    lin.inputs[1].default_value = 5.0
+    lin.inputs[2].default_value = 0.3
+    L.new(thin.outputs[0], lin.inputs[0])
+    lit = N.new("ShaderNodeMath")
+    lit.operation = "MULTIPLY"
+    L.new(lin.outputs[0], lit.inputs[0])
+    L.new(glow.outputs[0], lit.inputs[1])
+    col = N.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    col.inputs["A"].default_value = (0.006, 0.008, 0.013, 1)
+    col.inputs["B"].default_value = (0.30, 0.33, 0.40, 1)
+    L.new(lit.outputs[0], col.inputs["Factor"])
+    em = N.new("ShaderNodeEmission")
+    L.new(col.outputs["Result"], em.inputs["Color"])
+    tr = N.new("ShaderNodeBsdfTransparent")
+    cov = N.new("ShaderNodeMath")
+    cov.operation = "MULTIPLY"
+    cov.inputs[1].default_value = 0.93
+    L.new(dens.outputs["Result"], cov.inputs[0])
+    mix = N.new("ShaderNodeMixShader")
+    L.new(cov.outputs[0], mix.inputs["Fac"])
+    L.new(tr.outputs[0], mix.inputs[1])
+    L.new(em.outputs[0], mix.inputs[2])
+    L.new(mix.outputs[0], out.inputs["Surface"])
+    o = link(bpy.data.objects.new("clouds", me), root)
+    o.data.materials.append(m)
+    o.location = centre
+    o.scale = (w_, h_, 1)
+    o.visible_shadow = False
+    o.visible_diffuse = False
+    return o
 
 
 # ---------------------------------------------------------------- keyframes from the mechanics
