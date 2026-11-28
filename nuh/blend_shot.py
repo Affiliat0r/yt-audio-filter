@@ -69,6 +69,7 @@ TILT = math.radians(50.0)  # its face turned up to the sky, so rain can land on 
 TIP_PX = (1185, 650)  # where the tip sits in the frame
 MOON_PX = (1560, 395)  # the moon, up and to the right of the tip
 MOON_DEG = 7.0  # its apparent size
+MOONLIGHT = 1.2  # the moon's light on the leaf (sun lamp, W/m2): low, as at night
 MOON_STRENGTH = 0.42  # its brightness: below clipping, so its face keeps its detail
 CLOUD_BAND = (0.2, -0.6, -12.0)  # a band of cloud across the moon: strength, offset (moon radii), angle (deg)
 CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
@@ -554,7 +555,7 @@ def build(samples=96, scale=100):
     moon.visible_diffuse = False  # its light reaches the leaf as the moonlight lamp
     clouds(root, cam_o, md)
     sun_d = bpy.data.lights.new("moonlight", "SUN")
-    sun_d.energy = 3.0
+    sun_d.energy = MOONLIGHT
     sun_d.color = (0.78, 0.86, 1.0)
     sun_d.angle = math.radians(0.52)
     sun = link(bpy.data.objects.new("moonlight", sun_d), root)

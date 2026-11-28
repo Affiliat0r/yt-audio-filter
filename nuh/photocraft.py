@@ -62,7 +62,7 @@ def recipe(fi: int, width: int = 1920):
         ("layer.setProps", {"blend": "Screen", "opacity": 0.22}),
         ("layer.flattenImage", {}),
         ("image.adjustments.curves", {"points": [[0, 5], [48, 38], [128, 126], [200, 212], [255, 246]]}),
-        ("image.adjustments.hueSaturation", {"saturation": -14}),
+        ("image.adjustments.hueSaturation", {"saturation": -14, "greens": {"saturation": -35, "lightness": -12}, "yellows": {"saturation": -25, "lightness": -8}}),  # colour fades at night
         ("image.adjustments.colorBalance", {"shadows": [-5, 0, 7], "midtones": [-2, 0, 3], "highlights": [0, 0, -2]}),
         ("filter.lensCorrection", {"profile": "none", "redCyan": 14, "blueYellow": -9, "vignetteAmount": -42, "vignetteMidpoint": 38}),
         ("filter.noise.addNoise", {"amount": 2.2 * max(k, 0.6), "distribution": "gaussian", "monochromatic": True, "seed": 1000 + fi}),
