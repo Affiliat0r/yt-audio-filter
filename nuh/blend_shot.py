@@ -53,6 +53,7 @@ BLEND_DIR = OUT / "blend"
 BLEND = BLEND_DIR / "nuh_leaf.blend"
 FRAMES = OUT / "frames"
 RAW = OUT / "raw"  # linear EXR straight from Cycles
+RAW_RAIN = OUT / "raw_rain"  # the rain layer, the same way
 
 FPS = 24
 LOOP_S = 8.0
@@ -83,7 +84,11 @@ TIP_U = 0.985  # it hangs from 1.3 mm up the tip: the tip's end is inside the dr
 NECK_S = 0.03  # past critical, the drop stretches and necks for this long (s) before it snaps
 NECK_A = 0.5 * 9.81  # how fast the bulb pulls away while it necks (m/s^2)
 RAIN_V = 6.8  # a raindrop's terminal speed, m/s
-RAIN_RATE = 2000.0  # drops per m^2 per s through a horizontal plane: a downpour, ~40 mm/h
+RAIN_RATE = 500.0  # drops per m^2 per s through a horizontal plane: steady rain, ~10 mm/h
+# The rain is its own render layer, far behind the leaf only: a drop within a metre of the lens
+# crosses the frame in two or three frames and flashes. Each drop glows evenly (no refraction
+# glints, which change shape every frame), cool white, and the develop sets how strong it reads.
+RAIN_NEAR, RAIN_FAR = 2.5, 10.0  # metres behind the leaf
 SPLASH_KEEP = 0.6  # share of it left on the leaf as a bead
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
 LEAF_FREQ = 1.8  # Hz, the leaf swinging on its stalk
@@ -405,8 +410,17 @@ def leaf_material():
 # ---------------------------------------------------------------- building
 
 
-def link(o, parent=None):
-    bpy.context.scene.collection.objects.link(o)
+def collection(name):
+    """A collection under the scene: "set" holds everything but the rain, "rain" the rain."""
+    sc = bpy.context.scene
+    c = bpy.data.collections.get(name) or bpy.data.collections.new(name)
+    if c.name not in sc.collection.children:
+        sc.collection.children.link(c)
+    return c
+
+
+def link(o, parent=None, coll="set"):
+    collection(coll).objects.link(o)
     if parent is not None:
         o.parent = parent
     return o
@@ -561,15 +575,6 @@ def build(samples=96, scale=100):
     sun = link(bpy.data.objects.new("moonlight", sun_d), root)
     sun.rotation_mode = "QUATERNION"
     sun.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(md)
-    # a streetlamp 2.5 m behind the tree, off frame upper left. The tree's canopy shades the leaf and
-    # the water around it from the lamp (light linking stands in for that shadow): it lights the rain.
-    st_d = bpy.data.lights.new("streetlamp", "AREA")
-    st_d.energy, st_d.size, st_d.color = 150000.0, 1.0, (1.0, 0.78, 0.5)
-    street = link(bpy.data.objects.new("streetlamp", st_d), root)
-    street.location = (cx - 0.9, cy + 0.7, -2.5)
-    street.rotation_mode = "QUATERNION"
-    street.rotation_quaternion = Vector((0, 0, 1)).rotation_difference((street.location - Vector((cx, cy, -0.5))).normalized())
-
     # the tree behind: wet leaves at real distances
     r = np.random.default_rng(6201)
     back_mat = bpy.data.materials.new("backleaf")
@@ -778,11 +783,7 @@ def build(samples=96, scale=100):
 
     animate(sc, mech, hinge, beads, pend, falling, satellite, raindrops, (xc, zc))
     particles(sc, root, mech, cx, cy, water)
-    lit = bpy.data.collections.new("streetlamp_reaches")
-    for o in bpy.data.objects:
-        if o.name == "rain_source" or o.name.startswith("raindrop"):
-            lit.objects.link(o)
-    street.light_linking.receiver_collection = lit
+    layers(sc)
     compositor(sc)
     sc.frame_set(F0)
     return sc
@@ -1147,7 +1148,10 @@ def fcurves(idblock):
 
 def particles(sc, root, mech, cx, cy, water):
     unit_v, unit_f = sphere_mesh("unit", 1.0, 16, 10)
-    drop_src = mesh_object("rain_source", unit_v, unit_f, water, root)
+    glow = C.simple_material("rain", None, emission=(0.82, 0.88, 1.0), strength=1.0)
+    drop_src = mesh_object("rain_source", unit_v, unit_f, glow, root)
+    bpy.context.scene.collection.children["set"].objects.unlink(drop_src)
+    link(drop_src, None, "rain")
     drop_src.location = (0, 50, 0)  # the instanced shape; out of sight itself
     spray_src = mesh_object("spray_source", unit_v, unit_f, water, root)  # the same, for spray under the canopy
     spray_src.location = (0, 52, 0)
@@ -1182,7 +1186,7 @@ def particles(sc, root, mech, cx, cy, water):
             area += (rx1 - rx0) * (rz1 - rz0)
         me = bpy.data.meshes.new(name)
         me.from_pydata(verts, [], faces)
-        o = link(bpy.data.objects.new(name, me), root)
+        o = link(bpy.data.objects.new(name, me), root, "rain")
         o.show_instancer_for_render = False
         o.show_instancer_for_viewport = False
         ps = o.modifiers.new(name, "PARTICLE_SYSTEM").particle_system
@@ -1209,12 +1213,10 @@ def particles(sc, root, mech, cx, cy, water):
         ps.point_cache.frame_end = F0 + LOOP_FRAMES + 2
         return o
 
-    d_far = 6.0
-    wf = (C.CAM_Z + d_far) * C.HFOV_T * 1.15
-    frames = (F0 - 60, F0 + LOOP_FRAMES + 2)
-    emitter("rain_back", cx - wf, cx + wf, -d_far, 0.0, cy + 0.85, frames, 12 * SLOW, 11)
-    wn = C.CAM_Z * C.HFOV_T * 1.2
-    emitter("rain_front", cx - wn, cx + wn, 0.0, 0.25, cy + 0.07, frames, 4 * SLOW, 23)
+    wf = (C.CAM_Z + RAIN_FAR) * C.HFOV_T * 1.15
+    top = (C.CAM_Z + RAIN_FAR) * C.VFOV_T * 1.2  # above the frame at the far end
+    frames = (F0 - 90, F0 + LOOP_FRAMES + 2)
+    emitter("rain_back", cx - wf, cx + wf, -RAIN_FAR, -RAIN_NEAR, cy + top, frames, 24 * SLOW, 11)
 
     # the splash: spray off each strike, thrown forward and up, falling under gravity
     for i, b in enumerate(mech["strikes"]):
@@ -1253,6 +1255,28 @@ def particles(sc, root, mech, cx, cy, water):
     with bpy.context.temp_override(**override):
         bpy.ops.ptcache.bake_all(bake=True)
     sc.frame_start = F0
+
+
+def bokeh_px(sc, d=None):
+    """Diameter of the lens's blur disc, in pixels at 1920 wide, for a point d metres from
+    the camera (thin lens): f^2 / (N (s - f)) * (d - s) / d on the sensor."""
+    cam = sc.camera.data
+    f, N, s = cam.lens / 1000, cam.dof.aperture_fstop, cam.dof.focus_distance
+    d = d if d is not None else C.CAM_Z + (RAIN_NEAR + RAIN_FAR) / 2
+    return f * f / (N * (s - f)) * (d - s) / d / (cam.sensor_width / 1000) * 1920
+
+
+def layers(sc):
+    """Two render layers: "scene" without the rain, and "rain" alone, everything else held out
+    (it hides the rain behind it but adds nothing). The develop adds the two in linear light."""
+    scene = sc.view_layers[0]
+    scene.name = "scene"
+    scene.layer_collection.children["rain"].exclude = True
+    rain = sc.view_layers.new("rain")
+    rain.layer_collection.children["set"].holdout = True
+    rain.use_sky = False
+    rain.samples = 64
+    rain.cycles.use_denoising = False  # the denoiser turns small soft drops into blotches
 
 
 # ---------------------------------------------------------------- the grade, in the compositor
@@ -1327,6 +1351,7 @@ def main(argv):
     ap.add_argument("--out")
     ap.add_argument("--raw", action="store_true", help="linear EXR, no grade: PhotoCraft develops it (nuh.photocraft)")
     ap.add_argument("--out-dir", help="where frames go (default output/nuh/raw or output/nuh/frames)")
+    ap.add_argument("--layer", choices=["scene", "rain"], default="scene", help="which render layer (raw: rain goes to output/nuh/raw_rain)")
     a = ap.parse_args(argv)
     if a.mechanics:
         mechanics(verbose=True)
@@ -1351,7 +1376,15 @@ def main(argv):
         sc.render.image_settings.color_depth = "32"
         sc.render.image_settings.exr_codec = "ZIP"
         sc.render.image_settings.color_mode = "RGB"
-        out_dir, ext = RAW, "exr"
+        out_dir, ext = (RAW if a.layer == "scene" else RAW_RAIN), "exr"
+    for vl in sc.view_layers:
+        vl.use = vl.name == a.layer
+    if a.layer == "rain":
+        # all the rain is 2.5-10 m back, where the lens blurs it within 5 % of its blur at
+        # infinity (bokeh_px()). Rendered sharp and given that disc blur in the develop, the
+        # same optics come out clean; traced, a 2 mm drop spread over 100 px is all noise.
+        sc.camera.data.dof.use_dof = False
+        print(f"rain bokeh: {bokeh_px(sc):.1f} px at 1920 wide", flush=True)
     if a.out_dir:
         out_dir = Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -34,6 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "output" / "nuh"
 RAW = OUT / "raw"
+RAW_RAIN = OUT / "raw_rain"
+RAIN_GAIN = 2.0  # how strongly the rain layer is added to the scene, in linear light
+RAIN_BOKEH = 96.2  # the lens's blur disc on the rain, px at 1920 wide (blend_shot prints it)
 FRAMES = OUT / "frames"
 CUTS = json.loads((Path(__file__).parent / "data" / "cuts.json").read_text())
 LOOP_FRAMES = 192
@@ -69,14 +72,51 @@ def recipe(fi: int, width: int = 1920):
     ]
 
 
-def develop(fi: int, force: bool = False, raw: Path = RAW, frames: Path = FRAMES, width: int = 1920) -> Path:
+def lens_blur(img, diameter: float):
+    """Convolve with the aperture: a uniform disc (the iris is round), its edge antialiased."""
+    import numpy as np
+
+    h, w = img.shape[:2]
+    R = diameter / 2
+    n = int(R) + 2
+    y, x = np.mgrid[-n:n + 1, -n:n + 1]
+    k = np.clip(R + 0.5 - np.hypot(x, y), 0, 1)
+    k /= k.sum()
+    H, W = h + 2 * n + 1, w + 2 * n + 1
+    K = np.fft.rfft2(k, (H, W))
+    out = np.empty_like(img)
+    for c in range(img.shape[2]):
+        out[..., c] = np.fft.irfft2(np.fft.rfft2(img[..., c], (H, W)) * K, (H, W))[n:n + h, n:n + w]
+    return np.maximum(out, 0)
+
+
+def combine(scene: Path, rain: Path, out: Path, gain: float = RAIN_GAIN) -> Path:
+    """The scene plus the rain layer, added in linear light (light adds), as one EXR."""
+    import OpenEXR
+
+    s = OpenEXR.File(str(scene)).channels()["RGB"].pixels
+    r = OpenEXR.File(str(rain)).channels()["RGB"].pixels
+    if r.shape != s.shape:  # the rain rendered smaller: the lens blur is far wider than a pixel
+        k = s.shape[0] // r.shape[0]
+        r = r.repeat(k, 0).repeat(k, 1)
+    r = lens_blur(r, RAIN_BOKEH * s.shape[1] / 1920)
+    hdr = {"compression": OpenEXR.ZIP_COMPRESSION, "type": OpenEXR.scanlineimage}
+    OpenEXR.File(hdr, {"RGB": (s + gain * r).astype("float32")}).write(str(out))
+    return out
+
+
+def develop(fi: int, force: bool = False, raw: Path = RAW, frames: Path = FRAMES, width: int = 1920,
+            raw_rain: Path = RAW_RAIN, gain: float = RAIN_GAIN, dst: Path | None = None) -> Path:
     src = raw / f"f{fi:04d}.exr"
-    dst = frames / f"f{fi:04d}.png"
+    dst = dst or frames / f"f{fi:04d}.png"
     if dst.exists() and not force:
         return dst
-    if not src.exists():
-        sys.exit(f"missing raw frame {src}: render it with python -m nuh.blend_shot --raw --frames 0:{LOOP_FRAMES}")
-    frames.mkdir(parents=True, exist_ok=True)
+    rain = raw_rain / f"f{fi:04d}.exr"
+    for need in (src, rain):
+        if not need.exists():
+            sys.exit(f"missing raw frame {need}: render it with python -m nuh.blend_shot --raw --layer scene|rain --frames 0:{LOOP_FRAMES}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src = combine(src, rain, dst.with_suffix(".mix.exr"), gain)
     cmd = [cli(), "run", str(src)]
     for cid, params in recipe(fi, width):
         cmd += ["--cmd", cid, "--params", json.dumps(params)]
@@ -84,6 +124,7 @@ def develop(fi: int, force: bool = False, raw: Path = RAW, frames: Path = FRAMES
     cmd += ["--out", str(tmp), "--metadata", "none"]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
     tmp.replace(dst)
+    src.unlink()
     return dst
 
 
@@ -115,17 +156,17 @@ def film():
 PREVIEW = OUT / "preview"
 
 
-def preview():
+def preview(gain: float = RAIN_GAIN):
     """The half-size, low-sample loop (python -m nuh.blend_shot --raw --scale 50 --samples 16
     --frames 0:192 --out-dir output/nuh/preview/raw), developed the same way, played twice
     over the opening of the recitation."""
-    frames = PREVIEW / "frames"
+    frames = PREVIEW / f"frames_g{gain:g}"
     for fi in range(LOOP_FRAMES):
-        develop(fi, raw=PREVIEW / "raw", frames=frames, width=960)
-    loop = PREVIEW / "loop.mp4"
+        develop(fi, raw=PREVIEW / "raw", frames=frames, width=960, raw_rain=PREVIEW / "raw_rain", gain=gain)
+    loop = PREVIEW / f"loop_g{gain:g}.mp4"
     run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(frames / "f%04d.png"), "-frames:v", str(LOOP_FRAMES),
          "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", str(loop)])
-    out = PREVIEW / "nuh_preview.mp4"
+    out = PREVIEW / f"nuh_preview_rain{gain:g}.mp4"
     run(["ffmpeg", "-v", "error", "-y", "-stream_loop", "1", "-i", str(loop), "-i", str(ROOT / CUTS["audio"]),
          "-map", "0:v:0", "-map", "1:a:0", "-t", "16", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
          "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)])
@@ -137,9 +178,10 @@ def main(argv):
     ap.add_argument("--develop", type=int, help="develop one loop frame and stop")
     ap.add_argument("--force", action="store_true", help="develop again even if the frame exists")
     ap.add_argument("--preview", action="store_true", help="develop the low-resolution preview loop")
+    ap.add_argument("--rain", type=float, default=RAIN_GAIN, help="rain layer strength (preview)")
     a = ap.parse_args(argv)
     if a.preview:
-        preview()
+        preview(a.rain)
         return
     if a.develop is not None:
         print(develop(a.develop, force=True))
