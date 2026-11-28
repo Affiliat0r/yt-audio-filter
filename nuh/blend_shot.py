@@ -67,7 +67,10 @@ H = np.array([-0.0585, 0.03, -0.0095])  # where the stalk leaves the branch
 STEEPEN = math.radians(34.0)  # the leaf hangs a little steeper than the old frame
 TILT = math.radians(50.0)  # its face turned up to the sky, so rain can land on it
 TIP_PX = (1185, 650)  # where the tip sits in the frame
-MOON_PX = (1490, 400)  # the moon, up and to the right of the tip
+MOON_PX = (1565, 330)  # the moon, up and to the right of the tip
+MOON_DEG = 7.0  # its apparent size
+MOON_STRENGTH = 0.42  # its brightness: below clipping, so its face keeps its detail
+CLOUD_BAND = (0.2, -0.6, -12.0)  # a band of cloud across the moon: strength, offset (moon radii), angle (deg)
 CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
 FSTOP = 8.0  # stopped down from 5.6: tighter bokeh, so rain behind the leaf reads
 SHUTTER = 0.5  # of a frame: 180 degrees at 96 fps, 1/192 s: rain draws streaks
@@ -541,11 +544,14 @@ def build(samples=96, scale=100):
     cam.location = cam_o
     sc.camera = cam
 
-    # the moon, at its true angular size
-    moon_r = 120.0 * math.tan(math.radians(0.26))
+    # the moon, drawn large as through a long lens (true size, half a degree, the macro lens would
+    # blur into a plain disc): its seas and highlands survive the blur, softened
+    moon_r = 120.0 * math.tan(math.radians(MOON_DEG / 2))
     mv, mf = sphere_mesh("moon", moon_r, 192, 96)
-    moon = mesh_object("moon", mv, mf, C.simple_material("moon", None, emission=(0.82, 0.88, 1.0), strength=14.0), root)
+    moon = mesh_object("moon", mv, mf, moon_material(moon_r), root)
     moon.location = cam_o + md * 120.0
+    moon.rotation_euler = (0.3, -0.5, 0.2)
+    moon.visible_diffuse = False  # its light reaches the leaf as the moonlight lamp
     clouds(root, cam_o, md)
     sun_d = bpy.data.lights.new("moonlight", "SUN")
     sun_d.energy = 3.0
@@ -741,6 +747,52 @@ def build(samples=96, scale=100):
     return sc
 
 
+def moon_material(radius):
+    """Seas (dark basalt) and highlands from large-scale noise on the sphere, with finer mottling.
+    Noise scales are per moon radius."""
+    m = bpy.data.materials.new("moon")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    N, L = nt.nodes, nt.links
+    tc = N.new("ShaderNodeTexCoord")
+    big = N.new("ShaderNodeTexNoise")
+    big.inputs["Scale"].default_value = 1.1 / radius
+    big.inputs["Detail"].default_value = 3.0
+    big.inputs["Roughness"].default_value = 0.5
+    L.new(tc.outputs["Object"], big.inputs["Vector"])
+    seas = N.new("ShaderNodeMapRange")
+    seas.interpolation_type = "SMOOTHSTEP"
+    seas.inputs["From Min"].default_value = 0.47
+    seas.inputs["From Max"].default_value = 0.56
+    seas.inputs["To Min"].default_value = 1.0
+    seas.inputs["To Max"].default_value = 0.36
+    L.new(big.outputs["Fac"], seas.inputs["Value"])
+    fine = N.new("ShaderNodeTexNoise")
+    fine.inputs["Scale"].default_value = 6.0 / radius
+    fine.inputs["Detail"].default_value = 8.0
+    L.new(tc.outputs["Object"], fine.inputs["Vector"])
+    mott = N.new("ShaderNodeMapRange")
+    mott.inputs["To Min"].default_value = 0.85
+    mott.inputs["To Max"].default_value = 1.12
+    L.new(fine.outputs["Fac"], mott.inputs["Value"])
+    alb = N.new("ShaderNodeMath")
+    alb.operation = "MULTIPLY"
+    L.new(seas.outputs["Result"], alb.inputs[0])
+    L.new(mott.outputs["Result"], alb.inputs[1])
+    col = N.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    col.inputs["A"].default_value = (0, 0, 0, 1)
+    col.inputs["B"].default_value = (0.82, 0.88, 1.0, 1)
+    L.new(alb.outputs[0], col.inputs["Factor"])
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Strength"].default_value = MOON_STRENGTH
+    L.new(col.outputs["Result"], em.inputs["Color"])
+    out = N.new("ShaderNodeOutputMaterial")
+    L.new(em.outputs[0], out.inputs["Surface"])
+    return m
+
+
 def clouds(root, cam_o, md, dist=110.0):
     """Night clouds between us and the moon: a sheet 110 m out, transparent where the sky is
     clear, moonlit where it is not, brightest on thin edges near the moon (the silver lining).
@@ -780,7 +832,49 @@ def clouds(root, cam_o, md, dist=110.0):
     dens.interpolation_type = "SMOOTHSTEP"
     dens.inputs["From Min"].default_value = 0.47
     dens.inputs["From Max"].default_value = 0.66
-    L.new(nz.outputs["Fac"], dens.inputs["Value"])
+    # a band of cloud drawn across the moon: added to the noise, so it keeps the clouds' texture
+    hit0 = cam_o + md * (dist / abs(md.z))
+    r_m = dist * math.tan(math.radians(MOON_DEG / 2))
+    amp, offs, ang = CLOUD_BAND
+    a_ = math.radians(ang)
+    nrm = (-math.sin(a_), math.cos(a_), 0.0)
+    p0 = (hit0.x - centre.x + nrm[0] * offs * r_m, hit0.y - centre.y + nrm[1] * offs * r_m, 0.0)
+    mxy_m = N.new("ShaderNodeCombineXYZ")
+    for i, k in ((0, w_), (1, h_)):
+        mm = N.new("ShaderNodeMath")
+        mm.operation = "MULTIPLY"
+        mm.inputs[1].default_value = k
+        L.new(sep.outputs[i], mm.inputs[0])
+        L.new(mm.outputs[0], mxy_m.inputs[i])
+    rel = N.new("ShaderNodeVectorMath")
+    rel.operation = "SUBTRACT"
+    rel.inputs[1].default_value = p0
+    L.new(mxy_m.outputs[0], rel.inputs[0])
+    dd = N.new("ShaderNodeVectorMath")
+    dd.operation = "DOT_PRODUCT"
+    dd.inputs[1].default_value = nrm
+    L.new(rel.outputs[0], dd.inputs[0])
+    dsc = N.new("ShaderNodeMath")
+    dsc.operation = "DIVIDE"
+    dsc.inputs[1].default_value = 0.9 * r_m
+    L.new(dd.outputs["Value"], dsc.inputs[0])
+    d2 = N.new("ShaderNodeMath")
+    d2.operation = "POWER"
+    d2.inputs[1].default_value = 2.0
+    L.new(dsc.outputs[0], d2.inputs[0])
+    ng_ = N.new("ShaderNodeMath")
+    ng_.operation = "MULTIPLY"
+    ng_.inputs[1].default_value = -1.0
+    L.new(d2.outputs[0], ng_.inputs[0])
+    ex = N.new("ShaderNodeMath")
+    ex.operation = "EXPONENT"
+    L.new(ng_.outputs[0], ex.inputs[0])
+    band = N.new("ShaderNodeMath")
+    band.operation = "MULTIPLY_ADD"
+    band.inputs[1].default_value = amp
+    L.new(ex.outputs[0], band.inputs[0])
+    L.new(nz.outputs["Fac"], band.inputs[2])
+    L.new(band.outputs[0], dens.inputs["Value"])
     # distance from the moon on the sheet
     hit = cam_o + md * (dist / abs(md.z))
     mxy = ((hit.x - centre.x) / w_, (hit.y - centre.y) / h_, 0.0)
