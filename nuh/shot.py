@@ -57,7 +57,10 @@ MOON_COL = np.array([0.78, 0.86, 1.0], np.float32)  # moonlight's colour
 # where the cloud pattern sits. This noise is not Blender's, so its own offset, found by search
 # (scratch: cloud_search): the moon's face clear but for the band across its lower part, light
 # cloud behind the hanging drop, the sky to the left part clouded.
-CLOUD_OFFSET = (6.8, 4.4, 0.0)
+CLOUD_OFFSET = (6.5, 4.5, 0.0)
+# a light band along the moon's lower part: strong, it drew a ruled line across it; this weak, the
+# clouds' own edge does the crossing
+CLOUD_BAND = (0.08, -0.6, -12.0)
 
 
 # ---------------------------------------------------------------- noise (Perlin, as Blender's)
@@ -254,7 +257,7 @@ def far_plate(cam, k=1.0):
     nz = noise_fac(vec, 1.1, 9, 0.62, distortion=0.35, seed=41)
     hit0 = MD * (dist / -MD[2])
     r_m = dist * math.tan(math.radians(S.MOON_DEG / 2))
-    amp, offs, ang = S.CLOUD_BAND
+    amp, offs, ang = CLOUD_BAND
     a_ = math.radians(ang)
     nrm = np.array([-math.sin(a_), math.cos(a_)])
     p0 = hit0[:2] + nrm * offs * r_m
@@ -701,7 +704,7 @@ def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None):
         # the leaf under the cap: the cap is a lens over a backlit, translucent leaf and gathers its
         # light (as bright as the Cycles stills show it); toward the rim the ray meets the leaf at a
         # glancing angle far from where it entered, and sees it darker
-        glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1) if leaf_plane is not None else 1.0
+        glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1) if leaf_plane is not None else np.full(int(on_leaf.sum()), 0.85)
         tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * (1.7 * glance**1.5)[..., None]
     return F * refl + (1 - F) * tr
 
