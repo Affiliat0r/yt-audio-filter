@@ -5,8 +5,13 @@ A 308-second film set to Ahmed Taleb's recitation of Surah Nuh
 youtube.com/watch?v=eyVqGHfA5do). 1920×1080, 24 fps. The only sound is the
 recitation, untouched.
 
-**The shot**: the tip of one leaf at night in the rain, the moon behind it,
-through a 100 mm macro lens at f/5.6 focused 33 cm away. The camera never
+**The film**: `film/surah_nuh_leaf_1080p.mp4` (1080p, 2-pass to fit GitHub's
+100 MB limit) and `film/surah_nuh_leaf_720p.mp4`.
+
+**The shot**: the tip of one leaf at night in the rain, the moon off to one
+side, partly behind cloud, through a 100 mm macro lens at f/22. A streetlamp
+out of frame backlights the falling rain. The moon is drawn at 7° rather than
+its true half-degree, so its seas still read through the blur. The camera never
 moves. Shot at 96 fps and played at 24: everything is in 4× slow motion,
 because at real speed the strike, the splash and the falling drop each last
 a frame or two and smear into nothing.
@@ -35,9 +40,9 @@ python -m nuh.blend_shot --save                   # optional: output/nuh/blend/n
 
 | Screen time | What happens, and the physics behind it |
 |---|---|
-| 1.0 s | A 2.2 mm raindrop at its terminal 6.8 m/s strikes the leaf's face 65° from its normal. Its momentum swings the leaf on its stalk, a damped spring at 2.6 Hz: the tip moves up to 4 mm. Spray flies off; 60 % stays as a bead. |
-| 1–5 s | The bead runs down the steepest path to the lower edge, then along the edge to the tip, the edge's lowest point. Contact-angle hysteresis holds it back and veins make it jerk. It merges when it touches the hanging drop. |
-| 5.4 s | The hanging drop was just under the largest volume surface tension can hold on the tip (14.3 mm³). The bead takes it past that; it necks and lets go within 10 ms. 62 % falls under gravity, the rest stays. The leaf, lighter at its tip, springs up. |
+| 1.0 s, 5.0 s | A 2.2 mm raindrop at its terminal 6.8 m/s strikes the leaf's face, then a 2.0 mm one. Each one's momentum swings the leaf on its stalk, a damped spring at 1.8 Hz: the tip moves 7–10 mm peak to peak. Spray flies off; 60 % stays as a bead. |
+| 1–6 s | Each bead runs down the steepest path to the lower edge, then along the edge to the tip, the edge's lowest point. Contact-angle hysteresis holds it back and veins make it jerk. They merge into the hanging drop at 4.6 s and 6.1 s. |
+| 6.3 s | The second bead takes the hanging drop past the largest volume surface tension can hold on the tip (20.1 mm³); it necks over 30 ms and lets go. 62 % falls under gravity, the rest stays. The leaf, lighter at its tip, springs up. |
 | to 8 s | Runoff from higher up the leaf swells the hanging drop back to where the loop began: water in equals water out, every loop. |
 
 The leaf hangs so that the physics works: its face is turned 50° toward the
@@ -45,8 +50,9 @@ sky so rain can land on it, and it is steep enough that its tip is the
 lowest point of its edge. Resting drops are small enough for hysteresis to
 pin them, and none sit on the track the bead clears.
 
-The rain itself is in the scene but barely visible, as with a real camera:
-each drop smears across its exposure into a faint streak.
+The rain is Blender particles at 2000 drops/m²/s, sheltered over the leaf by
+the canopy. Each drop smears across its exposure into a streak, made visible
+by the streetlamp behind it (light-linked to the rain only).
 
 ## How the cuts were found
 
