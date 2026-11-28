@@ -84,22 +84,30 @@ TIP_U = 0.985  # it hangs from 1.3 mm up the tip: the tip's end is inside the dr
 NECK_S = 0.03  # past critical, the drop stretches and necks for this long (s) before it snaps
 NECK_A = 0.5 * 9.81  # how fast the bulb pulls away while it necks (m/s^2)
 RAIN_V = 6.8  # a raindrop's terminal speed, m/s
-RAIN_RATE = 500.0  # drops per m^2 per s through a horizontal plane: steady rain, ~10 mm/h
+# How hard it rains is not set by hand: it is what puts RAIN_HITS raindrops a loop on the
+# leaf's catchment (its area seen from above), mechanics()["rain_rate"].
 # The rain is its own render layer, far behind the leaf only: a drop within a metre of the lens
 # crosses the frame in two or three frames and flashes. Each drop glows evenly (no refraction
 # glints, which change shape every frame), cool white, and the develop sets how strong it reads.
-RAIN_NEAR, RAIN_FAR = 2.5, 10.0  # metres behind the leaf
+RAIN_NEAR, RAIN_FAR = 2.5, 6.0  # metres behind the leaf
+RAIN_BASE = 0.3  # a drop's glow away from the moon, against its glow in line with it
 SPLASH_KEEP = 0.6  # share of it left on the leaf as a bead
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
 LEAF_FREQ = 1.8  # Hz, the leaf swinging on its stalk
 LEAF_ZETA = 0.06
-# raindrops that strike the leaf in one loop: loop frame (it lands a quarter frame in),
-# where on the leaf (u along, v across), and its radius. Each leaves a bead that runs to the tip;
-# the last bead takes the hanging drop past what surface tension can hold.
+# what strikes the leaf in one loop: loop frame (it lands a quarter frame in), where on the leaf
+# (u along, v across), radius, and speed. Raindrops arrive at their terminal speed; under a tree
+# most of the water reaching a low leaf drips off the leaves above it, so a canopy drip falls
+# ~0.4 m and lands at sqrt(2 g h), slower and bigger. Each leaves a bead that runs to the tip;
+# the one marked snap takes the hanging drop past what surface tension can hold.
+CANOPY_V = math.sqrt(2 * 9.81 * 0.4)
 STRIKES = [
-    dict(frame=23, uv=(0.82, 0.25), r=0.0011),
-    dict(frame=120, uv=(0.90, 0.30), r=0.0010),
+    dict(frame=10, uv=(0.84, 0.22), r=0.00085, v=RAIN_V),
+    dict(frame=40, uv=(0.82, 0.30), r=0.00125, v=CANOPY_V, canopy=True),
+    dict(frame=120, uv=(0.90, 0.30), r=0.0010, v=RAIN_V, snap=True),
+    dict(frame=165, uv=(0.93, 0.10), r=0.0010, v=CANOPY_V, canopy=True),
 ]
+RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy"))
 
 
 def rot(axis, ang):
@@ -251,9 +259,11 @@ def mechanics(verbose=False):
         t_imp = (sk["frame"] + 0.25) / FPSP
         b = strike_slide(sk["uv"], SPLASH_KEEP * v_rain, 8101 + i)
         p, n, _, _ = frame_at(*sk["uv"])
-        b.update(t_imp=t_imp, t_merge=t_imp + float(b["ts"][-1]), v_rain=v_rain, r=sk["r"], p_imp=p, n_imp=n, frame=sk["frame"])
+        b.update(t_imp=t_imp, t_merge=t_imp + float(b["ts"][-1]), v_rain=v_rain, r=sk["r"], p_imp=p, n_imp=n, frame=sk["frame"],
+                 speed=sk["v"], canopy=sk.get("canopy", False), snap=sk.get("snap", False))
+        assert b["t_merge"] < LOOP_P, f"strike {i}: its bead must merge inside the loop"
         strikes.append(b)
-    last = max(strikes, key=lambda b: b["t_merge"])
+    last = next(b for b in strikes if b["snap"])
     t_c = last["t_merge"]  # the hanging drop passes critical
     # it snaps about NECK_S later; the instant is put where the shutter is closed (the next 0.6 of a
     # frame), so no exposure straddles it
@@ -304,6 +314,11 @@ def mechanics(verbose=False):
     rperp = r - (r @ A)[..., None] * A
     inertia = float((dm * (rperp**2).sum(-1)).sum())
     tip = world(np.array(TIP_U), np.array(0.0))
+    nrm = np.cross(Pu, Pv)
+    nl = np.linalg.norm(nrm, axis=-1)
+    catch = float((dA * np.abs(nrm @ DOWN) / np.where(nl > 0, nl, 1)).sum())  # the leaf seen from above, m^2
+    rain_drop = 4 / 3 * math.pi * float(np.mean([sk["r"] ** 3 for sk in STRIKES if not sk.get("canopy")]))
+    rain_rate = RAIN_HITS / (catch * LOOP_P)  # drops per m^2 per s
 
     def torque_of(m, p):
         return float(A @ np.cross(p - H, m * W.G * DOWN))
@@ -319,7 +334,7 @@ def mechanics(verbose=False):
     tq_mean = float(np.mean([torque(t) for t in np.linspace(0, LOOP_P, 1601)[:-1]]))
     kicks = []
     for b in strikes:
-        vel = RAIN_V * DOWN
+        vel = b["speed"] * DOWN
         vn = vel.dot(b["n_imp"]) * b["n_imp"]
         J = W.RHO * b["v_rain"] * (vn + 0.3 * (vel - vn))  # momentum the leaf takes: all the normal part, some of the rest
         b["kick"] = float(A @ np.cross(b["p_imp"] - H, J))
@@ -330,15 +345,18 @@ def mechanics(verbose=False):
     mech = dict(
         strikes=strikes, t_c=t_c, t_b=t_b, neck=t_b - t_c, v_crit=v_crit, v_total=v_total, v_fall=v_fall, v_rest=v_rest, q=q, fam=fam,
         A=A, inertia=inertia, k=k, theta=th, fine=fine, times=times, pendant_v=pendant_v, bead_s=bead_s,
+        catch=catch, rain_rate=rain_rate, rain_drop=rain_drop,
     )
     if verbose:
         tipdisp = np.abs(th) * np.linalg.norm(tip - H)
         for i, b in enumerate(strikes):
             inc = math.degrees(math.acos(abs(b["n_imp"] @ DOWN)))
-            print(f"strike {i}: {b['v_rain'] * 1e9:.1f} mm3 at {RAIN_V} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal; "
+            print(f"{'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal; "
                   f"bead {b['v'] * 1e9:.2f} mm3 runs {b['L'] * 1e3:.1f} mm, merges at {b['t_merge']:.2f} s (screen {b['t_merge'] * SLOW:.1f} s)")
         print(f"hanging drop: critical {v_crit * 1e9:.2f} mm3, taken to {v_total * 1e9:.2f}; necks {(t_b - t_c) * 1e3:.0f} ms and snaps at {t_b:.2f} s (screen {t_b * SLOW:.1f} s); "
               f"falls {v_fall * 1e9:.2f}, stays {v_rest * 1e9:.2f}; runoff {q * 1e9:.2f} mm3/s")
+        print(f"rain: {RAIN_HITS} raindrops a loop on the leaf's {catch * 1e4:.1f} cm2 seen from above: {rain_rate:.0f} drops/m2/s, "
+              f"{rain_rate * rain_drop * 3.6e6:.1f} mm/h; the leaf sheds {v_fall * 1e9:.1f} mm3 every {LOOP_S} s on screen")
         print(f"leaf: inertia {inertia:.3g} kg m2, stiffness {k:.3g} N m/rad, mass {dm.sum() * 1e3:.2f} g")
         print(f"swing: max {math.degrees(np.abs(th).max()):.2f} deg, tip moves up to {tipdisp.max() * 1e3:.2f} mm; loop end {math.degrees(th[-1]):.3f} vs start {math.degrees(th[0]):.3f}")
         for lab, t0 in [(f"strike {i}", b["t_imp"]) for i, b in enumerate(strikes)] + [("snap", t_b)]:
@@ -584,8 +602,9 @@ def build(samples=96, scale=100):
     o_ = nt.nodes.new("ShaderNodeOutputMaterial")
     pr = nt.nodes.new("ShaderNodeBsdfPrincipled")
     pr.inputs["Base Color"].default_value = (0.01, 0.02, 0.006, 1)
-    pr.inputs["Roughness"].default_value = 0.25
-    pr.inputs["Coat Weight"].default_value = 1.0
+    pr.inputs["Roughness"].default_value = 0.6
+    pr.inputs["Coat Weight"].default_value = 0.12  # wet, but a sheen: a mirror coat threw the bright clouds back as hot spots
+    pr.inputs["Coat Roughness"].default_value = 0.3
     tl = nt.nodes.new("ShaderNodeBsdfTranslucent")
     tl.inputs["Color"].default_value = (0.05, 0.12, 0.02, 1)
     mxs = nt.nodes.new("ShaderNodeMixShader")
@@ -634,30 +653,6 @@ def build(samples=96, scale=100):
     nt.links.new(mxs.outputs[0], cut.inputs[2])
     nt.links.new(cut.outputs[0], o_.inputs["Surface"])
     water = C.water_material()
-    pv_, pf_ = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)], [(0, 1, 2, 3)]
-    bead_v, bead_f = sphere_mesh("bb", 1.0, 16, 8)
-    k = tries = 0
-    while k < 46 and tries < 2000:
-        tries += 1
-        D = float(r.uniform(0.6, 3.5))
-        z = -D
-        sx = (C.CAM_Z - z) * C.HFOV_T * 1.3
-        sy = (C.CAM_Z - z) * C.VFOV_T * 1.3
-        x, y = cx + float(r.uniform(-sx, sx)), cy + float(r.uniform(-sy, sy))
-        if (Vector((x, y, z)) - cam_o).normalized().angle(md) < 0.16:
-            continue
-        k += 1
-        size = float(r.uniform(0.05, 0.11)) * (1 + D * 0.3)
-        o = mesh_object(f"back{k}", pv_, pf_, back_mat, root)
-        o.location = (x, y, z)
-        o.scale = (size, size * 0.38, 1)
-        o.rotation_euler = (float(r.uniform(-0.9, 0.9)), float(r.uniform(-0.9, 0.9)), float(r.uniform(0, math.pi)))
-        o.modifiers.new("sub", "SUBSURF")
-        for j in range(int(r.integers(3, 9))):
-            bo = mesh_object(f"back{k}_bead{j}", bead_v, bead_f, water, root)
-            bo.location = (x + float(r.uniform(-0.3, 0.3)) * size, y + float(r.uniform(-0.1, 0.1)) * size, z + 0.006)
-            bo.scale = (float(r.uniform(0.003, 0.008)),) * 3
-
     # the branch, fixed
     bark = C.simple_material("bark", (0.03, 0.028, 0.018), rough=0.6, coat=0.6)
     bnt = bark.node_tree
@@ -679,6 +674,8 @@ def build(samples=96, scale=100):
         bp.handle_left_type = bp.handle_right_type = "AUTO"
     br = link(bpy.data.objects.new("branch", curve), root)
     br.data.materials.append(bark)
+    tree(root, cam_o, back_mat, bark, water)
+    skyline(root, cam_o)
 
     # the hinge: the stalk's flex. Leaf, stalk and the water on the leaf ride it.
     hinge = link(bpy.data.objects.new("hinge", None), root)
@@ -833,6 +830,167 @@ def moon_material(radius):
     out = N.new("ShaderNodeOutputMaterial")
     L.new(em.outputs[0], out.inputs["Surface"])
     return m
+
+
+# ---------------------------------------------------------------- the tree and the land behind
+
+KEEP_CLEAR = [((1185, 650), 230), ((1560, 395), 270)]  # pixels: the hanging drop, the moon
+
+
+def to_px(p, cam_o):
+    d = Vector(p) - cam_o
+    return 960 + d.x / -d.z / C.HFOV_T * 960, 540 - d.y / -d.z / C.VFOV_T * 540
+
+
+def at_px(px, py, depth, cam_o):
+    """The point at image pixel (px, py), depth metres behind the leaf."""
+    d = C.ndc_dir(px, py)
+    return cam_o + d * ((C.CAM_Z + depth) / -d.z)
+
+
+def px_size(length, p, cam_o):
+    """How many pixels a length at p spans."""
+    return length / ((cam_o.z - p.z) * 2 * C.HFOV_T) * 1920
+
+
+def clear_of_subject(p, cam_o, pad=0.0):
+    x, y = to_px(p, cam_o)
+    return all(math.hypot(x - cx_, y - cy_) > r_ + pad for (cx_, cy_), r_ in KEEP_CLEAR)
+
+
+def bezier(name, pts, radius, mat, root, radii=None):
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = radius
+    cu.bevel_resolution = 3
+    sp = cu.splines.new("BEZIER")
+    sp.bezier_points.add(len(pts) - 1)
+    for k, (bp, p) in enumerate(zip(sp.bezier_points, pts)):
+        bp.co = tuple(p)
+        bp.handle_left_type = bp.handle_right_type = "AUTO"
+        bp.radius = radii[k] if radii else 1.0
+    o = link(bpy.data.objects.new(name, cu), root)
+    o.data.materials.append(mat)
+    return o
+
+
+# branches of the leaf's own tree: (start px, end px, depth behind the leaf in m, radius m).
+# They come in from the frame's edges, as a tree's limbs would, and carry twigs and leaves of
+# the same kind as the one in focus.
+BRANCHES = [
+    ((-120, 60), (640, 220), 1.4, 0.008),
+    ((-120, 480), (600, 600), 1.8, 0.010),
+    ((-120, 940), (880, 860), 2.4, 0.013),
+    ((420, -120), (260, 480), 2.0, 0.009),
+    ((2060, 1010), (1440, 920), 2.8, 0.012),
+    ((2060, -100), (1900, 80), 2.2, 0.008),
+]
+
+
+def tree(root, cam_o, leaf_mat, bark, water):
+    """Limbs, twigs and leaves behind the leaf in focus, and a trunk to the left."""
+    rng = np.random.default_rng(7310)
+    card_v, card_f = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)], [(0, 1, 2, 3)]
+    bead_v, bead_f = sphere_mesh("bb", 1.0, 12, 6)
+    down = Vector(DOWN)
+    n_leaf = 0
+
+    def leaf(base, axis, length):
+        nonlocal n_leaf
+        axis = axis.normalized()
+        centre = base + axis * (length * 0.55)
+        if not clear_of_subject(centre, cam_o, pad=40 + 0.6 * px_size(length, centre, cam_o)):
+            return
+        n_leaf += 1
+        o = mesh_object(f"tleaf{n_leaf}", card_v, card_f, leaf_mat, root)
+        # face: turned up toward the sky, rolled at random about the leaf's axis
+        side = axis.cross(Vector((0, 1, 0)))
+        if side.length < 1e-3:
+            side = Vector((1, 0, 0))
+        side.normalize()
+        up = side.cross(axis).normalized()
+        roll = float(rng.uniform(-0.9, 0.9))
+        nrm = (up * math.cos(roll) + side * math.sin(roll)).normalized()
+        y = nrm.cross(axis).normalized()
+        o.matrix_basis = Matrix.Translation(centre) @ Matrix((
+            (axis.x * length, y.x * length * 0.38, nrm.x, 0),
+            (axis.y * length, y.y * length * 0.38, nrm.y, 0),
+            (axis.z * length, y.z * length * 0.38, nrm.z, 0),
+            (0, 0, 0, 1)))
+        o.modifiers.new("sub", "SUBSURF")
+        if rng.random() < 0.5:  # wet: a few beads on its face
+            for j in range(int(rng.integers(1, 4))):
+                bo = mesh_object(f"tleaf{n_leaf}_b{j}", bead_v, bead_f, water, root)
+                bo.location = centre + axis * float(rng.uniform(-0.3, 0.3)) * length + nrm * 0.002
+                bo.scale = (float(rng.uniform(0.0012, 0.0025)),) * 3
+
+    for bi, ((x0, y0), (x1, y1), depth, rad) in enumerate(BRANCHES):
+        a, b = at_px(x0, y0, depth, cam_o), at_px(x1, y1, depth * 0.92, cam_o)
+        span = (b - a).length
+        sag = down * span * 0.06
+        pts = [a + (b - a) * t + sag * math.sin(math.pi * t) + Vector((0, 0, float(rng.uniform(-0.1, 0.1)) * span * t)) for t in (0, 0.35, 0.7, 1.0)]
+        bezier(f"limb{bi}", pts, rad, bark, root, radii=[1.0, 0.8, 0.6, 0.35])
+        along = (b - a).normalized()
+        t = float(rng.uniform(0.15, 0.25))
+        side_ = 1
+        while t < 1.0:
+            p0 = a + (b - a) * t + sag * math.sin(math.pi * t)
+            side_ = -side_
+            perp = along.cross(Vector((0, 0, 1))).normalized() * side_
+            tw_dir = (along * 0.7 + perp * 0.6 + down * 0.25 + Vector((0, 0, float(rng.uniform(-0.4, 0.4))))).normalized()
+            tw_len = float(rng.uniform(0.12, 0.24))
+            p1 = p0 + tw_dir * tw_len
+            if not clear_of_subject(p1, cam_o, pad=40):
+                t += float(rng.uniform(0.11, 0.17))
+                continue
+            bezier(f"twig{bi}_{t:.2f}", [p0, p0 + tw_dir * tw_len * 0.5 + down * 0.01, p1], rad * 0.3, bark, root, radii=[1.0, 0.7, 0.4])
+            k = 0
+            for u in np.arange(0.25, 1.0, 0.2):
+                base = p0 + tw_dir * tw_len * float(u)
+                k += 1
+                sgn = 1 if k % 2 else -1
+                lperp = tw_dir.cross(Vector((0, 0, 1))).normalized() * sgn
+                ax = tw_dir * 0.5 + lperp * 0.6 + down * float(rng.uniform(0.3, 0.8))
+                leaf(base, ax, float(rng.uniform(0.075, 0.11)))
+            leaf(p1, tw_dir + down * 0.6, float(rng.uniform(0.08, 0.11)))  # the twig's end leaf
+            t += float(rng.uniform(0.11, 0.17))
+
+    # a trunk off to the left, a few metres back: what the limbs belong to
+    tb = at_px(260, 1300, 7.0, cam_o)
+    tt = at_px(150, -250, 7.4, cam_o)
+    fork = tb + (tt - tb) * 0.62
+    bezier("trunk", [tb, tb + (tt - tb) * 0.4 + Vector((0.08, 0, 0)), fork, tt], 0.24, bark, root, radii=[1.0, 0.92, 0.8, 0.7])
+    bezier("trunk_fork", [fork, fork + Vector((0.35, 0.6, 0.1)), at_px(560, -250, 7.6, cam_o)], 0.13, bark, root, radii=[1.0, 0.8, 0.6])
+    print(f"tree: {n_leaf} leaves on {len(BRANCHES)} limbs", flush=True)
+
+
+def skyline(root, cam_o):
+    """Wooded land on the horizon: a ridge and, nearer, the edge of a wood, as silhouettes of
+    tree crowns. We look out from a slope, so their tops sit a little below eye level. Haze
+    lifts the farther one toward the sky."""
+    rng = np.random.default_rng(4407)
+    for name, dist, top, crown, height, haze in (
+        ("ridge", 100.0, 800, (220, 380), (90, 170), (0.022, 0.028, 0.045)),
+        ("wood", 75.0, 900, (300, 520), (140, 260), (0.006, 0.008, 0.012)),
+    ):
+        xs = np.linspace(-300, 2220, 600)
+        prof = np.full_like(xs, float(top))
+        x = -300.0
+        while x < 2220:
+            w = float(rng.uniform(*crown))
+            h = float(rng.uniform(*height))
+            t = np.clip(1 - ((xs - x) / (w / 2)) ** 2, 0, None)
+            prof = np.minimum(prof, top - h * np.sqrt(t) * (1 + 0.08 * np.sin(xs / 9.0 + x)))
+            x += w * float(rng.uniform(0.45, 0.8))
+        near_tip = np.clip(1 - np.abs(xs - KEEP_CLEAR[0][0][0]) / 320, 0, 1)  # nothing tall behind the drop
+        prof = np.maximum(prof, 780 * near_tip + prof * (1 - near_tip))
+        verts, faces = [], []
+        for k_, (px, py) in enumerate(zip(xs, prof)):
+            verts += [tuple(at_px(px, py, dist, cam_o)), tuple(at_px(px, 1500, dist, cam_o))]
+            if k_:
+                faces.append((2 * k_ - 2, 2 * k_ - 1, 2 * k_ + 1, 2 * k_))
+        m = C.simple_material(name, None, emission=haze, strength=1.0)
+        mesh_object(name, verts, faces, m, root, smooth_=False)
 
 
 def clouds(root, cam_o, md, dist=110.0):
@@ -1115,7 +1273,7 @@ def animate(sc, mech, hinge, beads, pend, falling, satellite, raindrops, crit):
         _key(bead, "scale", fm + 0.01, (0, 0, 0))
         p = b["p_imp"]
         for df in (-3.0, 0.0):
-            _key(rd, "location", fi_imp + df, Vector(p - DOWN * RAIN_V * (-df) / FPSP + b["n_imp"] * b["r"]))
+            _key(rd, "location", fi_imp + df, Vector(p - DOWN * b["speed"] * (-df) / FPSP + b["n_imp"] * b["r"]))
             _key(rd, "scale", fi_imp + df, (1, 1, 1))
         _key(rd, "scale", fi_imp + 0.05, (0, 0, 0))
         _key(rd, "scale", fi_imp - 3.05, (0, 0, 0))
@@ -1146,16 +1304,51 @@ def fcurves(idblock):
 # ---------------------------------------------------------------- rain and splash: Blender particles
 
 
+def rain_material(moon_w):
+    """A falling drop seen at night: what lights it is the moon behind it, and a water drop
+    throws light mostly forward, so drops near the moon's direction glow and the rest are dim.
+    Even emission, no refraction: a glint changes shape every frame and reads as a spark."""
+    m = bpy.data.materials.new("rain")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    N, L = nt.nodes, nt.links
+    out = N.new("ShaderNodeOutputMaterial")
+    geo = N.new("ShaderNodeNewGeometry")
+    dot = N.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = tuple(-c for c in moon_w)  # Incoming points back to the camera
+    L.new(geo.outputs["Incoming"], dot.inputs[0])
+    w = N.new("ShaderNodeMath")  # (cos - 1) / (theta0^2 / 2): a forward lobe ~8 degrees wide
+    w.operation = "MULTIPLY_ADD"
+    w.inputs[1].default_value = 1 / (0.5 * 0.14**2)
+    w.inputs[2].default_value = -1 / (0.5 * 0.14**2)
+    L.new(dot.outputs["Value"], w.inputs[0])
+    ex = N.new("ShaderNodeMath")
+    ex.operation = "EXPONENT"
+    L.new(w.outputs[0], ex.inputs[0])
+    lobe = N.new("ShaderNodeMath")
+    lobe.operation = "MULTIPLY_ADD"
+    lobe.inputs[1].default_value = 1 - RAIN_BASE
+    lobe.inputs[2].default_value = RAIN_BASE
+    L.new(ex.outputs[0], lobe.inputs[0])
+    e = N.new("ShaderNodeEmission")
+    e.inputs["Color"].default_value = (0.82, 0.88, 1.0, 1)
+    L.new(lobe.outputs[0], e.inputs["Strength"])
+    L.new(e.outputs[0], out.inputs["Surface"])
+    return m
+
+
 def particles(sc, root, mech, cx, cy, water):
     unit_v, unit_f = sphere_mesh("unit", 1.0, 16, 10)
-    glow = C.simple_material("rain", None, emission=(0.82, 0.88, 1.0), strength=1.0)
+    glow = rain_material(Matrix.Rotation(math.pi / 2, 3, "X") @ C.ndc_dir(*MOON_PX))
     drop_src = mesh_object("rain_source", unit_v, unit_f, glow, root)
     bpy.context.scene.collection.children["set"].objects.unlink(drop_src)
     link(drop_src, None, "rain")
     drop_src.location = (0, 50, 0)  # the instanced shape; out of sight itself
     spray_src = mesh_object("spray_source", unit_v, unit_f, water, root)  # the same, for spray under the canopy
     spray_src.location = (0, 52, 0)
-    rate = RAIN_RATE  # drops per m^2 per s
+    rate = mech["rain_rate"]  # drops per m^2 per s
 
     # the leaf is sheltered by its own tree: no rain falls straight onto it (the strikes come through gaps)
     Pl = world(*np.meshgrid(np.linspace(0, 1, 60), np.linspace(-1, 1, 30)))
@@ -1205,8 +1398,8 @@ def particles(sc, root, mech, cx, cy, water):
         st.effector_weights.gravity = 0.0  # at terminal speed drag balances gravity
         st.render_type = "OBJECT"
         st.instance_object = drop_src
-        st.particle_size = 0.001
-        st.size_random = 0.5
+        st.particle_size = (mech["rain_drop"] * 3 / (4 * math.pi)) ** (1 / 3)  # the raindrops that hit the leaf
+        st.size_random = 0.2
         st.use_rotations = False
         ps.seed = seed
         ps.point_cache.frame_start = frames[0]
