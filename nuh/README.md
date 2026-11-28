@@ -5,9 +5,6 @@ A 308-second film set to Ahmed Taleb's recitation of Surah Nuh
 youtube.com/watch?v=eyVqGHfA5do). 1920×1080, 24 fps. The only sound is the
 recitation, untouched.
 
-**The film**: `film/surah_nuh_leaf_1080p.mp4` (1080p, 2-pass to fit GitHub's
-100 MB limit) and `film/surah_nuh_leaf_720p.mp4`.
-
 **The shot**: the tip of one leaf at night in the rain, the moon off to one
 side, partly behind cloud, through a 100 mm macro lens at f/22. A streetlamp
 out of frame backlights the falling rain. The moon is drawn at 7° rather than
