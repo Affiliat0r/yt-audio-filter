@@ -111,12 +111,13 @@ def develop(fi: int, force: bool = False, raw: Path = RAW, frames: Path = FRAMES
     dst = dst or frames / f"f{fi:04d}.png"
     if dst.exists() and not force:
         return dst
-    rain = raw_rain / f"f{fi:04d}.exr"
-    for need in (src, rain):
-        if not need.exists():
-            sys.exit(f"missing raw frame {need}: render it with python -m nuh.blend_shot --raw --layer scene|rain --frames 0:{LOOP_FRAMES}")
+    if not src.exists():
+        sys.exit(f"missing raw frame {src}: render it with python -m nuh.shot --frames 0:{LOOP_FRAMES}")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    src = combine(src, rain, dst.with_suffix(".mix.exr"), gain)
+    rain = raw_rain / f"f{fi:04d}.exr"
+    mixed = rain.exists()  # the Blender build rendered the rain as its own layer; nuh.shot draws it in
+    if mixed:
+        src = combine(src, rain, dst.with_suffix(".mix.exr"), gain)
     cmd = [cli(), "run", str(src)]
     for cid, params in recipe(fi, width):
         cmd += ["--cmd", cid, "--params", json.dumps(params)]
@@ -124,7 +125,8 @@ def develop(fi: int, force: bool = False, raw: Path = RAW, frames: Path = FRAMES
     cmd += ["--out", str(tmp), "--metadata", "none"]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
     tmp.replace(dst)
-    src.unlink()
+    if mixed:
+        src.unlink()
     return dst
 
 

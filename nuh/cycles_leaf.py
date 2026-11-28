@@ -26,21 +26,13 @@ import numpy as np
 from mathutils import Vector
 
 from .paint import fbm_tex, smooth
+from .scene import (  # noqa: F401  the numpy half lives in nuh.scene
+    BASE_XY, CAM_Z, FOCAL_MM, FOCUS, HFOV_T, LEAF_HALF_W, LEAF_LEN, SENSOR_MM, TIP_XY, VFOV_T,
+    _EN, _NK, half_width, leaf_frame, leaf_textures,
+)
 
-# ---------------------------------------------------------------- lens
-FOCAL_MM = 100.0
-SENSOR_MM = 36.0
-FSTOP = 5.6
-FOCUS = 0.333
-CAM_Z = FOCUS
-HFOV_T = (SENSOR_MM / 2) / FOCAL_MM  # tan(half horizontal fov)
-VFOV_T = HFOV_T * 1080 / 1920
+FSTOP = 5.6  # this older still used a wider stop
 
-# ---------------------------------------------------------------- leaf
-LEAF_LEN = 0.086
-LEAF_HALF_W = 0.0185
-BASE_XY = (-0.0405, 0.0205)
-TIP_XY = (0.0425, -0.0165)
 
 
 def ndc_dir(px, py):
@@ -75,81 +67,6 @@ def np_image(name, arr):
 
 
 # ---------------------------------------------------------------- textures in leaf (u, v) space
-
-
-def leaf_textures(nu=4096, nv=2048):
-    """u along the leaf 0..1 (columns), v across -1..1 (rows). Returns
-    (vein mask, height, translucency colour, front colour)."""
-    u = np.linspace(0, 1, nu, dtype=np.float32)[None, :]
-    v = np.linspace(-1, 1, nv, dtype=np.float32)[:, None]
-    av = np.abs(v)
-    hw = half_width(u)
-    # distances in metres, for widths
-    d = v * hw
-    mid = np.exp(-(d / (0.00045 - 0.0003 * u)) ** 2)
-    r = np.random.default_rng(5105)
-    sec = np.zeros((nv, nu), np.float32)
-    for sgn in (-1, 1):
-        uk = 0.05 + (0.04 if sgn < 0 else 0.0)
-        while uk < 0.9:
-            curve = 0.17 + r.uniform(-0.02, 0.03)
-            path = uk + curve * av**1.15 + 0.10 * smooth(0.62, 0.92, av)
-            dist = (u - path) * LEAF_LEN
-            width = (0.00016 - 0.00011 * av) * (1 - 0.45 * uk)
-            m = (np.sign(v) == sgn) & (av > 0.01)
-            sec += np.exp(-(dist / np.maximum(width, 0.00004)) ** 2) * smooth(0.95, 0.8, av) * m
-            p2 = path + 0.042
-            sec += 0.45 * np.exp(-(((u - p2) * LEAF_LEN) / np.maximum(width * 0.6, 0.00003)) ** 2) * smooth(0.75, 0.45, av) * smooth(0.05, 0.25, av) * m
-            uk += r.uniform(0.072, 0.095)
-    sec = np.clip(sec, 0, 1)
-    # areoles: a Voronoi network
-    import cv2
-
-    seeds = np.full((nv, nu), 255, np.uint8)
-    n = 9000
-    seeds[(r.random(n) * nv).astype(int), (r.random(n) * nu).astype(int)] = 0
-    dist_c, lab = cv2.distanceTransformWithLabels(seeds, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
-    e = np.zeros(lab.shape, np.float32)
-    e[:, 1:] += lab[:, 1:] != lab[:, :-1]
-    e[1:, :] += lab[1:, :] != lab[:-1, :]
-    tert = cv2.GaussianBlur((e > 0).astype(np.float32), (0, 0), 0.8)
-    micro = cv2.resize(fbm_tex(1024, 512, 5103, base=120, octaves=3), (nu, nv))
-    blot = cv2.resize(fbm_tex(512, 256, 5106, base=5, octaves=5), (nu, nv))
-    veins = np.clip(mid + 0.9 * sec + 0.55 * tert, 0, 1)
-    cells = cv2.resize(fbm_tex(2048, 1024, 5108, base=220, octaves=2), (nu, nv))
-    patch = smooth(0.35, 0.75, cv2.resize(fbm_tex(512, 256, 5109, base=4, octaves=4), (nu, nv)))
-    height = (0.6 * mid - 0.35 * sec - 0.25 * tert + 0.12 * micro + 0.045 * cells * patch).astype(np.float32)
-    lam = np.array([0.10, 0.26, 0.03], np.float32)
-    vein_c = np.array([0.24, 0.36, 0.09], np.float32)
-    # light through the leaf is uneven: thicker and thinner tissue, and the shade of leaves above
-    glow = (0.45 + 0.55 * u) * (0.75 + 0.35 * smooth(0.0, -1.0, v)) * (0.9 + 0.15 * blot)
-    trans = lam * (0.82 + 0.3 * micro)[..., None] * (0.8 + 0.3 * blot)[..., None] * glow[..., None]
-    trans = trans * (1 - veins[..., None] * 0.9) + vein_c * veins[..., None] * 0.9
-    trans *= (1 + 0.5 * smooth(0.6, 1.0, av))[..., None]  # thinner margin
-    front = np.array([0.025, 0.06, 0.012], np.float32) * (0.8 + 0.4 * micro)[..., None]
-    front = front * (1 - veins[..., None] * 0.4) + np.array([0.06, 0.09, 0.03], np.float32) * veins[..., None] * 0.4
-    return veins, height, trans, front
-
-
-def half_width(u):
-    u = np.clip(u, 0, 1)
-    body = np.clip(np.sin(np.pi * u**0.8), 0, None) ** 0.85
-    acum = 1 - smooth(0.84, 1.0, u) * 0.6
-    base = 1 - 0.25 * smooth(0.1, 0.0, u)
-    return LEAF_HALF_W * body * acum * base
-
-
-def leaf_frame():
-    b = np.array(BASE_XY, np.float64)
-    t = np.array(TIP_XY, np.float64)
-    ax = (t - b) / np.linalg.norm(t - b)
-    perp = np.array([-ax[1], ax[0]])
-    return b, ax, perp
-
-
-_RNG = np.random.default_rng(5201)
-_EN = _RNG.uniform(-1, 1, 512)
-_NK = (_RNG.random(512) > 0.93).astype(float)
 
 
 def _edge_noise(x):
