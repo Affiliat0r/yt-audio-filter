@@ -60,3 +60,8 @@ Round 7 starts from round 4 with only targeted artefact fixes.
 ### Round 7 — just below round 4 (5.2): reverted to round 4 again
 Critic's top fixes: (1) beads flat discs, wet track pale painted strips, no visible rivulet; (2) impact 1 nearly invisible, impact 0 sheet a circle (should skid 2:1 downslope), no kept bead at the site; (3) drop circle shows through the blade as a ghost (a layering bug) — the tip never seen refracted inside it; falling drop a still sphere; remnant no recoil; (4) moon too large (owner keeps it), sky too bright; (5) treeline bokeh boils.
 Round 8 from round 4: fix the drop/leaf occlusion (depth test), drop the pale wet strips, soften highlights, falling drop keeps ringing, neck collar fix.
+| 8 | 2026-11-29 | **4.8** | 5 | 3 | 4 | 6 | 5 | 6 | 4 | 6 |
+
+### Round 8 — scoring noise
+Rounds 5–8 scored 4.4–5.1 against round 4's single 5.2, including round 8, which fixed a visible depth bug. Independent critics vary by about ±0.5 on similar packs, so from here each comparison uses the mean of two independent reviews. Round 4's pack and round 8's pack each get a second fresh critic (same prompt: only the pack's path).
+Round 8 critic's top fixes: (1) beads ghost discs, glints churn (33–60 % survive), slivers on the margin; (2) impacts leave nothing at the site, lamella not oblique; (3) "snowman" necking, short thick thread, no recoil, the pale shape right of the tip, the drop's overlap styled differently at different volumes; (4) no legible moon (owner keeps its size), clouds too bright; (5) rain boils, none over the sky.

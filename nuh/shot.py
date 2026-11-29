@@ -57,6 +57,7 @@ N_WATER = 1.333
 SKY_A = np.array([0.0025, 0.0045, 0.012], np.float32)  # night sky away from the moon
 SKY_B = np.array([0.03, 0.045, 0.08], np.float32)  # toward it
 MOON_COL = np.array([0.78, 0.86, 1.0], np.float32)  # moonlight's colour
+DECK = np.array([0.035, 0.04, 0.052], np.float32)  # the overcast deck's radiance away from the moon (moonlit cloud, night)
 GLINT_SIGMA = math.radians(0.6)  # a little wider than the moon (0.5 deg), so supersampled pixels catch it
 # the moon's glint in a drop: toned down from the true moon (which clips every drop to a white
 # sprite) to stay the brightest thing in a drop while keeping its fall-off
@@ -346,6 +347,12 @@ class Env:
         lens: the world sharp, inverted); 0 where it barely bends it (a thin film: what is behind
         is still at its own distance, blurred by the lens like the rest of the background)."""
         out = sky(d).astype(np.float32)
+        # it is raining: the sky is an overcast deck, moonlit from above, luminous in every direction
+        # above the horizon, behind the camera as much as in front (only the frame's own field holds
+        # the brighter clouds near the moon, sampled below). A drop on the leaf reflects it: a soft
+        # bright band on its upper side, the dark ground in its lower rim.
+        deck = DECK * (0.55 + 0.45 * smoothstep(0.0, 0.6, d[..., 1]))[..., None]
+        out = np.maximum(out, deck * smoothstep(0.0, 0.08, d[..., 1])[..., None])
         below = smoothstep(0.0, -0.05, d[..., 1])[..., None]
         out = out * (1 - below) + np.array([0.004, 0.005, 0.008], np.float32) * below
         cam, k = self.cam, self.K
@@ -725,11 +732,11 @@ class Leaf:
         # it, along the curled margin, which is where it glints
         hv_ = view + MD.astype(np.float32)
         hv_ /= np.linalg.norm(hv_, axis=1, keepdims=True)
-        wsm = (0.7 + 0.3 * wet)[:, None]  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
+        wsm = (0.85 + 0.15 * wet)[:, None]  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
         ns = n * (1 - wsm) + n_geo * wsm
         ns /= np.linalg.norm(ns, axis=1, keepdims=True)
         nh = np.clip(np.sum(ns * hv_, 1), 0, 1)
-        al = 0.13**2
+        al = 0.2**2
         Dg = al * al / (math.pi * (nh * nh * (al * al - 1) + 1) ** 2)
         nlp = np.clip(nl, 0, None)
         Fh = 0.04 + 0.96 * (1 - np.clip(np.sum(view * hv_, 1), 0, 1)) ** 5
@@ -805,8 +812,16 @@ def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None):
         # the leaf under the cap: the cap is a lens over a backlit, translucent leaf and gathers its
         # light (as bright as the Cycles stills show it); toward the rim the ray meets the leaf at a
         # glancing angle far from where it entered, and sees it darker
-        glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1) if leaf_plane is not None else np.full(int(on_leaf.sum()), 0.85)
-        tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * (1.0 + 0.6 * glance)[..., None]
+        if leaf_plane is not None:
+            # water over the leaf: the leaf magnified, not brightened; toward the rim a ray meets the
+            # leaf ever more glancingly and far from where it entered, and sees it darker (the cap's
+            # dark ring), relative to the bead's own view angle
+            glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1)
+            cosv = np.clip(np.abs(np.sum(D[on_leaf] * leaf_plane[1], -1)), 0.15, 1)
+            fac = 0.45 + 0.85 * np.clip(glance / cosv, 0, 1) ** 2  # centre: the leaf magnified, a little brighter; rim: dark ring
+        else:
+            fac = np.full(int(on_leaf.sum()), 0.85)
+        tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * fac[..., None]
     return F * refl + (1 - F) * tr
 
 
