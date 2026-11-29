@@ -84,7 +84,7 @@ def main(argv):
     impacts = [next(x for x in all_impacts if not x[1]["canopy"]), next(x for x in all_impacts if x[1]["canopy"])]
     edges = all_edges
     fb = int(np.floor(mech["t_b"] * S.FPSP))
-    fc = int(np.floor(mech["t_c"] * S.FPSP))
+    fc = int(math.ceil(mech["t_c"] * S.FPSP - 1e-9))  # the first frame past critical
     events = [(f(b["t_imp"]), f"{'canopy drip' if b['canopy'] else 'raindrop'} {i} lands") for i, b in all_impacts]
     events += [(f(b["t_merge"]), f"bead {i} joins the hanging drop") for i, b in enumerate(mech["strikes"])]
     events += [(f(b["t_imp"] - b["grow"]), f"edge drop {i} starts forming") for i, b in all_edges]

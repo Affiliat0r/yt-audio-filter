@@ -18,3 +18,12 @@ ambience 15, background rain 10, temporal 10.
 4. Moon/optics: moon far larger than 100 mm gives, maria readable, not clipped; "+" single-pixel glints impossible at f/22; scale inconsistent with "33 cm, 100 mm" (drops 1.5x small). *(Moon size and seas kept by the owner's standing instruction.)*
 5. Background rain: repeats every 24 frames (bug); does not read as rain.
 Bugs: 24-frame background repeat; tip triangle; ghost half-disc; physics.txt event frame for "critical" off by one; per-strike swing windows overlap; pack missing edge_drop_5, seam frames, merge frames.
+| 2 | 2026-11-29 | **3.6** | 4 | 3 | 3 | 6 | 3 | 4 | 3 | 3 |
+
+### Round 2 — top fixes (critic)
+1. All water as refracting lenses: drops are dark navy "black pearls" (inside 22–30 grey vs sky ~120 behind), blocky inner reflection, glints off the silhouette; beads pale flat discs.
+2. Temporal coherence: background bokeh "boils" (redrawn every frame), glints not attached to beads.
+3. Impacts: show the sheet, retraction and the bead left; canopy drip (K≈53 normal) should deposit, not spray; ejecta must lean downslope.
+4. Hanging drop: still a ball (needs aspect ≥1.25), pale wedge on the tip, neck in one frame only, remnant static, falling drop 1.7:1 oblate.
+5. Rivulet/transport legibility: constant-width stroke, beads invisible en route, no merge wobble.
+Bugs: timeline "critical" frame vs volumes; edge-drop grow time in screen s; budget sources unexplained; raindrop swing 7–8x too small vs momentum; pack lacks clip.mp4 (by design, --no-clip).

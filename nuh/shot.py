@@ -51,13 +51,13 @@ CACHE = OUT / "cache"
 RAW = OUT / "raw"
 SHOT = OUT / "shot"
 
-RAIN_GAIN = 5.1  # how strongly the rain reads: as in the stills already approved for calm (with the
+RAIN_GAIN = 2.0  # how strongly the rain reads: as in the stills already approved for calm (with the
 # energy counted right; the old count grew with streak length, and this gain absorbs exactly that)
 N_WATER = 1.333
 SKY_A = np.array([0.0025, 0.0045, 0.012], np.float32)  # night sky away from the moon
 SKY_B = np.array([0.03, 0.045, 0.08], np.float32)  # toward it
 MOON_COL = np.array([0.78, 0.86, 1.0], np.float32)  # moonlight's colour
-GLINT_SIGMA = math.radians(0.6)
+GLINT_SIGMA = math.radians(1.2)  # wider than the moon (0.5 deg): the glint holds steady as the leaf sways
 MOON_GLINT = S.MOONLIGHT / (2 * math.pi * GLINT_SIGMA**2)  # radiance of the true moon, its irradiance over the lobe
 # where the cloud pattern sits. This noise is not Blender's, so its own offset, found by search
 # (scratch: cloud_search): the moon's face clear but for the band across its lower part, light
@@ -283,7 +283,11 @@ def far_plate(cam, k=1.0):
     band = np.exp(-(((rel @ nrm) / (0.9 * r_m)) ** 2)) * amp + nz
     dens = smoothstep(0.47, 0.66, band)
     mxy = hit0[:2] / np.array([w_, h_])
-    glow = 1 / (1 + (np.hypot(ox - mxy[0], oy - mxy[1]) * w_ / 6.0) ** 2)
+    # moonlight lights the whole cloud deck: brightest near the moon (forward scattering) and falling
+    # off over tens of degrees, not a few. (A drop sees far more sky than the lens; dark clouds
+    # beyond a small halo made every drop a black pearl.)
+    rr_ = np.hypot(ox - mxy[0], oy - mxy[1]) * w_
+    glow = 0.25 / (1 + (rr_ / 40.0) ** 2) + 0.75 / (1 + (rr_ / 6.0) ** 2)
     lit = np.clip((dens * (1 - dens) * 5 + 0.3) * glow, 0, 1)
     col = np.array([0.006, 0.008, 0.013], np.float32) + (np.array([0.30, 0.33, 0.40], np.float32) - np.array([0.006, 0.008, 0.013], np.float32)) * lit[..., None]
     cov = (0.93 * dens)[..., None]
@@ -315,7 +319,7 @@ class Env:
     """What a drop sees in any direction: the far world, sharp, over a field four times the
     lens's; past that the sky, and the dark wooded land below the horizon."""
 
-    K = 4.0
+    K = 8.0
 
     def __init__(self, cam):
         self.cam = cam
@@ -1096,6 +1100,20 @@ class TipDrop:
             np.savez_compressed(f, **g)
         z = np.load(f)
         self.vols, self.c, self.axis, self.r, self.op = z["vols"], z["c"] * 1e-3, z["axis"], z["r"] * 1e-3, z["opening"]
+        # where the surface only closes the loop, continue the drop's own curvature across it
+        # (diffusion from the surface around), instead of a flat plane whose edge the smooth
+        # interpolation smears into a visible wedge
+        r = self.r.copy()
+        for k in range(len(r)):
+            op_ = self.op[k]
+            if not op_.any():
+                continue
+            rk = r[k]
+            for _ in range(300):
+                nb = (np.roll(rk, 1, 1) + np.roll(rk, -1, 1) + np.vstack([rk[:1], rk[:-1]]) + np.vstack([rk[1:], rk[-1:]])) / 4
+                rk = np.where(op_, nb, rk)
+            r[k] = rk
+        self.r = r
         self.rest_hang = S.world(np.array(S.TIP_U), np.array(0.0))
         _, P0, self.a_dir, self.e_w, self.e_n = tipdrop.ring()
         self.half_w = float(np.linalg.norm(S.world(np.array(S.TIP_U), np.array(1.0)) - S.world(np.array(S.TIP_U), np.array(-1.0)))) / 2
@@ -1117,7 +1135,7 @@ class TipDrop:
         rg = spline_filter(rg, order=3, mode="nearest")  # smooth surface, smooth normals: no facets in the refraction
         # where the surface only closes the loop: no water surface there (widened, the patch's
         # edge cells are part of it)
-        op = binary_dilation(self.op[k], iterations=3)
+        op = binary_dilation(self.op[k], iterations=2)
         og = np.concatenate([op[:, -P_:], op, op[:, :P_]], 1).astype(np.float32)
         sx, sy = scale
         inv = np.array([1 / sx, 1 / sy, 1 / sx])

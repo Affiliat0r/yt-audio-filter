@@ -143,13 +143,15 @@ def terminal_velocity(d):
     return 9.65 - 10.3 * math.exp(-600.0 * d)
 
 
-def splash_keep(d, v):
-    """The share of an impacting drop left on the leaf. It splashes past Mundo's threshold
-    K = We^1/2 Re^1/4 > 57.7, losing more the further past it is (up to 40 %)."""
-    we = 1000.0 * v * v * d / 0.072
-    re = 1000.0 * v * d / 1.0e-3
+def splash_keep(d, v, cos_inc=1.0):
+    """The share of an impacting drop left on the leaf. Splashing goes by the normal part of the
+    impact: past Mundo's threshold K = We^1/2 Re^1/4 > 57.7 (normal speed) it splashes, losing
+    more the further past (up to 40 %); below it, it deposits."""
+    vn = v * cos_inc
+    we = 1000.0 * vn * vn * d / 0.072
+    re = 1000.0 * vn * d / 1.0e-3
     k = math.sqrt(we) * re**0.25
-    return 1.0 if k < 57.7 else 1.0 - 0.4 * min(1.0, (k - 57.7) / 250.0)
+    return 1.0 if k < 57.7 else 1.0 - 0.4 * min(1.0, (k - 57.7) / 100.0)
 
 
 RAIN_D = 0.0018  # the rain's typical drop diameter (m) at 20 mm/h
@@ -173,10 +175,10 @@ LEAF_ZETA = 0.06
 # the one marked snap takes the hanging drop past what surface tension can hold.
 CANOPY_V = math.sqrt(2 * 9.81 * 0.4)
 STRIKES = [
-    dict(frame=10, uv=(0.84, 0.22), r=0.00085, v=terminal_velocity(0.0017)),
+    dict(frame=14, uv=(0.84, 0.22), r=0.00085, v=terminal_velocity(0.0017)),  # frames 14 and 112: each lands in step with the swing it finds, so its kick shows
     # a drip off a smaller leaf above (its drip tip sheds less than this one's 14 mm3)
-    dict(frame=40, uv=(0.82, 0.30), r=0.0013, v=CANOPY_V, canopy=True),
-    dict(frame=120, uv=(0.90, 0.30), r=0.0010, v=terminal_velocity(0.0020), snap=True),
+    dict(frame=40, uv=(0.82, 0.30), r=0.0012, v=CANOPY_V, canopy=True),
+    dict(frame=112, uv=(0.90, 0.30), r=0.0010, v=terminal_velocity(0.0020), snap=True),
     # a drop forming on the lower edge, fed by the rivulet that runs down it: it hangs off the
     # margin and swells for `grow` frames, until its weight along the edge beats what pins it and
     # it slides (frame) down the edge to the tip. Too small to fall off on its own (Bond 0.07).
@@ -348,7 +350,8 @@ def mechanics(verbose=False):
         v_rain = 4 / 3 * math.pi * sk["r"] ** 3
         margin = sk.get("margin", False)
         t_imp = (sk["frame"] + (0.0 if margin else 0.8)) / FPSP
-        keep = 1.0 if margin else splash_keep(2 * sk["r"], sk["v"])
+        p_, n_, _, _ = frame_at(*sk["uv"])
+        keep = 1.0 if margin else splash_keep(2 * sk["r"], sk["v"], abs(float(n_ @ DOWN)))
         b = strike_slide(sk["uv"], keep * v_rain, 8101 + i, wet=margin)
         p, n, _, _ = frame_at(*sk["uv"])
         b.update(t_imp=t_imp, t_merge=t_imp + float(b["ts"][-1]), v_rain=v_rain, r=sk["r"], p_imp=p, n_imp=n, frame=sk["frame"],
@@ -448,11 +451,12 @@ def mechanics(verbose=False):
         tipdisp = np.abs(th) * np.linalg.norm(tip - H)
         for i, b in enumerate(strikes):
             inc = math.degrees(math.acos(abs(b["n_imp"] @ DOWN)))
-            what = (f"edge drop {i}: {b['v_rain'] * 1e9:.1f} mm3, formed on the margin over {b['grow'] * SLOW:.1f} s, slides at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s); " if b["margin"] else
+            what = (f"edge drop {i}: {b['v_rain'] * 1e9:.1f} mm3, formed on the margin over {b['grow']:.2f} s (screen {b['grow'] * SLOW:.1f} s), slides at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s); " if b["margin"] else
                     f"{'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal, keeps {b['keep'] * 100:.0f} %; ")
             print(what + f"bead {b['v'] * 1e9:.2f} mm3 runs {b['L'] * 1e3:.1f} mm, merges at {b['t_merge']:.2f} s (screen {b['t_merge'] * SLOW:.1f} s)")
         print(f"hanging drop: critical {v_crit * 1e9:.2f} mm3, taken to {v_total * 1e9:.2f}; necks {(t_b - t_c) * 1e3:.0f} ms and snaps at {t_b:.2f} s (screen {t_b * SLOW:.1f} s); "
               f"falls {v_fall * 1e9:.2f}, stays {v_rest * 1e9:.2f}; runoff {q * 1e9:.2f} mm3/s")
+        print("water in: the beads above, plus runoff and the edge drop, both fed by drips landing on the leaf's upper half (out of frame)")
         print(f"rain: {RAIN_HITS} raindrops a loop on the leaf's {catch * 1e4:.1f} cm2 seen from above: {rain_rate:.0f} drops/m2/s, "
               f"{rain_rate * rain_drop * 3.6e6:.1f} mm/h; the leaf sheds {v_fall * 1e9:.1f} mm3 every {LOOP_S} s on screen")
         print(f"leaf: inertia {inertia:.3g} kg m2, stiffness {k:.3g} N m/rad, mass {dm.sum() * 1e3:.2f} g")
