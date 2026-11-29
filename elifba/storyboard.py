@@ -260,6 +260,37 @@ def karisik_items() -> List[Dict]:
     return [{"text": l, "letter": l, "sound": name_sound(l), "quiz": True} for l in letters]
 
 
+def karisik_hareke_items() -> List[Dict]:
+    """Ders 3b: every letter once more, each with one hareke, out of order: a
+    quiz like ders 1b (the owner asked for it on 2026-11-29). The syllable waits
+    in silence, then Diyanet's recording of it is heard. The harakat are spread
+    evenly (10 fetha, 9 kesra, 9 damme) and never the same three in a row; no
+    letter sits next to its alphabet neighbour. A fixed shuffle, so a re-render
+    is the same video. Ya is written dotted, as in ders 3."""
+    import random
+
+    units = {"fetha": _recordings(unit_fetha), "kesra": _recordings(unit_kesra), "damme": _recordings(unit_damme)}
+    rng = random.Random(3)
+    letters = list(JE)
+    while True:
+        rng.shuffle(letters)
+        if all(abs(JE.index(a) - JE.index(b)) > 1 for a, b in zip(letters, letters[1:])):
+            break
+    while True:
+        marks = ["fetha"] * 10 + ["kesra"] * 9 + ["damme"] * 9
+        rng.shuffle(marks)
+        if all(len({a, b, c}) > 1 for a, b, c in zip(marks, marks[1:], marks[2:])):
+            break
+    items = []
+    for letter, hareke in zip(letters, marks):
+        text, sound = units[hareke][letter]
+        if letter == "ى":
+            text = "ي" + text[1:]
+        items.append({"text": text, "letter": letter, "sound": sound, "hareke": hareke, "quiz": True,
+                      "mark": HARAKAT_COLORS[hareke]})
+    return items
+
+
 #: Words in Diyanet's kesra and damme pages that a child should not chant, as in ders 4.
 UNSUITABLE_WORDS_5 = {"فَفَزِعَ"}       # "and was terrified"
 
@@ -327,6 +358,7 @@ LESSONS = {
     "harekeler": (3, harekeler_items, "Harekeler", True),
     "okuma": (4, okuma_items, "Kelime Okuyalım", True),
     "karisik": ("1b", karisik_items, "Bu Harf Hangisi?", False),
+    "karisik_hareke": ("3b", karisik_hareke_items, "Karışık Harekeler", True),
     "harekeli": (5, harekeli_items, "Harekelerle Okuyalım", True),
     "fetha": (2, fetha_items, "Fetha", True),
 }
@@ -405,7 +437,7 @@ def triple_segment(s: Script, item: Dict, number: int) -> None:
 def letter_segment(s: Script, item: Dict, number: int, marked: bool) -> None:
     letter = item["letter"]
     scene = s.open_scene("letter", text=item["text"], color=INK if marked else color_of(letter),
-                         rim=color_of(letter), mark=MARK_COLOR if marked else None,
+                         rim=color_of(letter), mark=item.get("mark", MARK_COLOR) if marked else None,
                          heavy=letter in HEAVY, number=number)
     s.wait(APPEAR)
     if item.get("quiz"):
@@ -472,6 +504,9 @@ def episode(lesson: str = "harfler") -> Dict:
                          mark=MARK_COLOR if marked and "forms" not in items[0] else None,
                          triples=[[{"text": f["text"], "mark": HARAKAT_COLORS[f["hareke"]]} for f in it["forms"]]
                                   for it in items[:4]] if "forms" in items[0] else None,
+                         # a lesson whose cards each carry their own hareke shows three on the thumbnail
+                         picks=[{"text": it["text"], "mark": it["mark"]} for it in items[:3]]
+                         if "hareke" in items[0] else None,
                          build=_thumb_word(items))
     s.wait(6.5)                # night falls, lanterns rise, "Aferin!"
     s.close_scene(scene)

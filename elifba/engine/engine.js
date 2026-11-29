@@ -660,17 +660,20 @@
     if (t < s.start || t >= s.end) return;
 
     const sp = clay(s.text, { font: "700 470px Scheherazade", color: s.mark ? CLAY_INK : s.rim, mark: s.mark, depth: 20 });
-    const hover = { x: cup.x, y: 360 - cam.y };
+    // a letter with its hareke is taller: it shrinks and hangs lower, so the mark stays
+    // well clear of the bunting (a flag beside a mark reads as part of the letter)
+    const fit = s.mark ? Math.min(1, 360 / sp.inkH) : 1;
+    const hover = { x: cup.x, y: (s.mark ? Math.max(360, 215 + (sp.inkH * fit) / 2) : 360) - cam.y };
     const rise = easeOutBack(prog(t, s.start + 0.7, s.start + 1.3));
     const e = env("letter", t), b = bounce("letter", t, s.start, s.end);
     const fly = prog(t, s.end - 0.75, s.end - 0.05);
     let x = cup.x, y = lerp(cup.y, hover.y, rise) + Math.sin(t * 1.6 + s.idx) * 9 * rise;
-    let scale = lerp(0.15, 1, rise);
+    let scale = lerp(0.15, 1, rise) * fit;
     beam(cup.x, cup.y, x, y, 70, 300, 0.22 * rise * (1 - fly));
     halo(x, y, 420, (0.7 + 0.3 * e) * rise * (1 - fly));
     if (fly > 0) {
-      const p = flight(x, y, s.idx, fly, 470);
-      x = p.x; y = p.y; scale = p.s;
+      const p = flight(x, y, s.idx, fly, 470 * fit);
+      x = p.x; y = p.y; scale = p.s * fit;
     }
     drawSprite(sp, x, y, scale * (1 + 0.1 * b), scale * (1 - 0.12 * b), Math.sin(t * 1.1 + s.idx) * 0.025 * (1 - fly), clamp(rise * 2));
   }
@@ -1071,7 +1074,8 @@
       });
       return;
     }
-    const picks = sc.triples ? sc.triples[1].map((f) => ({ text: f.text, color: CLAY_INK, mark: f.mark }))
+    const picks = sc.picks ? sc.picks.map((p) => ({ text: p.text, color: CLAY_INK, mark: p.mark }))
+      : sc.triples ? sc.triples[1].map((f) => ({ text: f.text, color: CLAY_INK, mark: f.mark }))
       : sc.texts.slice(0, 3).map((x, i) => ({ text: x, color: sc.rims[i], mark: null }));
     picks.forEach((p, k) => {
       const cup = tulip(xs[k], ground + 30, 105, 120, TULIPS[(k + 1) % TULIPS.length], 1, 0, 0);

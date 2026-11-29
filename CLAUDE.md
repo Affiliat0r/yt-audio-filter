@@ -518,6 +518,7 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 3 | `harekeler` | every letter with fetha, kesra, damme together (اَ اِ اُ) | 4:47 | `bYrLiQX15Mk` |
 | 4 | `okuma` | reading words: three fetha syllables on three tulips, said one by one, slide together into the joined word, read whole | 4:45 | `wRwwPBl34wI` |
 | 1b | `karisik` | every letter again, shuffled (no alphabet neighbours side by side): 3 s of silence to name it, then Diyanet says it once | 4:19 | `qFJ9_XT1epQ` |
+| 3b | `karisik_hareke` | every letter once with one hareke (10 fetha, 9 kesra, 9 damme), shuffled like 1b: 3 s of silence, then Diyanet's syllable | 3:58 | – |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
 
@@ -534,9 +535,11 @@ Playlist "Elif-Ba": `PLdYHA_TLuNaM`. Uploads use `upload_with_explicit_metadata`
 shown and said, with pauses to say it back; **5 minutes max** (`MAX_SECONDS`,
 enforced by render.py and a test). The one exception is ders 2, which the owner
 wanted in one 11-minute piece rather than three parts (`LESSON_MAX_SECONDS`).
-**Ders 1b is the one quiz-like lesson** (owner, 2026-11-21): letters out of order, a
-silence to name each before Diyanet does. Still no on-screen prompt and no
-comparison between letters.
+**Ders 1b and 3b are the quiz-like lessons** (owner, 2026-11-21 and 2026-11-29):
+letters (1b) or letters with a hareke (3b) out of order, a silence to name each
+before Diyanet does. Still no on-screen prompt and no comparison between letters.
+A letter card with its hareke shrinks and hangs lower so the mark stays clear of
+the bunting (a flag beside a mark reads as part of the letter).
 
 **No prompts** ("Dinle" / "Sen söyle" were removed), **no quiz** ("no comparison
 tests between letters"), no narrator. Don't add them back without asking. Every

@@ -251,6 +251,26 @@ def test_ders_1b_names_every_letter_once_out_of_order_after_a_silence():
 
 
 @NEEDS_AUDIO
+def test_ders_3b_every_letter_once_with_one_hareke_shuffled_after_a_silence():
+    from elifba.storyboard import GUESS, HARAKAT_COLORS, base_letter
+
+    ep = episode("karisik_hareke")
+    scenes = [s for s in ep["scenes"] if s["type"] == "letter"]
+    letters = [base_letter(s["text"]).replace("ي", "ى") for s in scenes]
+    assert sorted(letters) == sorted(c.JE) and letters != c.JE
+    assert all(abs(c.JE.index(a) - c.JE.index(b)) > 1 for a, b in zip(letters, letters[1:]))
+    marks = [s["mark"] for s in scenes]
+    counts = sorted(marks.count(col) for col in HARAKAT_COLORS.values())
+    assert counts == [9, 9, 10]                                              # harakat spread evenly
+    assert all(len({a, b, c_}) > 1 for a, b, c_ in zip(marks, marks[1:], marks[2:]))
+    for sc in scenes:
+        said = [a for a in ep["audio"] if sc["start"] <= a["t"] < sc["end"]]
+        assert len(said) == 1 and said[0]["t"] - sc["start"] >= GUESS        # the child goes first
+    assert ep["duration"] <= MAX_SECONDS
+    assert episode("karisik_hareke")["items"] == ep["items"]               # the same shuffle every time
+
+
+@NEEDS_AUDIO
 def test_ders_5_rows_mix_all_three_harakat_then_reads_words_from_the_right_units():
     ep = episode("harekeli")
     rows = [s for s in ep["scenes"] if s["type"] == "triple"]

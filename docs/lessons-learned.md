@@ -238,7 +238,11 @@ Project facts and the lesson table are in CLAUDE.md ("Elif-Ba videos") and
 with pauses to say it back; five minutes at most (ders 2 the exception); only
 Diyanet's recordings; a soft clay diorama at golden hour (since 2026-11-15, after
 "too dull"); no characters; reading words before cezm (owner, 2026-11-16); ders
-1b the one quiz-like lesson (owner, 2026-11-21). Diyanet refuses the sandboxed
+1b and 3b the quiz-like lessons (owner, 2026-11-21, 2026-11-29: "letters with
+harakat, randomised"). A single letter with its hareke is far taller than the
+letter alone: at 470 px its damme touched the bunting, so marked letter cards
+are fitted to 360 px of ink and hung lower (`letterStation`). Check stills of
+the tallest marks (damme over هـ) whenever a card size changes. Diyanet refuses the sandboxed
 shell (403): run `fetch_audio` from PowerShell.
 
 ## Surah Nuh, the leaf in the rain (`nuh/`)
