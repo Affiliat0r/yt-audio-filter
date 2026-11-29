@@ -1189,7 +1189,7 @@ BULGE_C = 0.03  # m/s down the edge
 # ---------------------------------------------------------------- bodies of water as implicit surfaces
 
 
-def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, solid=None, skin=None):
+def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, solid=None, skin=None, trim=None):
     """Ray-trace a body of water given as a signed distance-like function f(Q) (m; < 0 inside):
     in at the near surface, refracted, out at the far one. opening(Q): where the water meets the
     leaf from inside (the loop round the tip), rays leaving there see the leaf."""
@@ -1229,8 +1229,12 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
         ins = f(O + Dh * mid[:, None]) < 0
         hi, lo = np.where(ins, mid, hi), np.where(ins, lo, mid)
     P = O + Dh * hi[:, None]
-    if skin is not None:  # entry points on the patch that only closes the loop are not water's surface
-        keep_ = ~skin(P)
+    if skin is not None or trim is not None:  # entry points on the patch that only closes the loop are not water's surface
+        keep_ = np.ones(len(P), bool)
+        if skin is not None:
+            keep_ &= ~skin(P)
+        if trim is not None:
+            keep_ &= trim(P, X[cand][hit], Y[cand][hit])
         if not keep_.any():
             return
         P, Dh, lo, hi = P[keep_], Dh[keep_], lo[keep_], hi[keep_]
@@ -1726,6 +1730,22 @@ class Water:
                 bead(u, v, b["v"], 1 + min(spd / 0.05, 1) * 0.25)
         # the drop on the tip
         off = self.hang(t) - self.tip.rest_hang
+        # above the tip's end the water is a film on the blade: it shows within the leaf's outline and
+        # a meniscus (~0.2 mm) round it, no further. (The 3D solve wraps a straight-sided blade, wider
+        # than this acuminate tip, so its sheath stood out past the leaf as a lobe.)
+        y_cut = float((S.H + self.leaf.R(t) @ S.local(np.array(1.0), np.array(0.0)))[1])
+        # distance (px) from the leaf's outline, outside it; the water may stand off the outline by a
+        # meniscus, and by more the further below the tip's end it hangs: its outline runs into the
+        # leaf's edge as a fillet, not a corner
+        d_out = cv2.distanceTransform((leaf_a <= 0.5).astype(np.uint8), cv2.DIST_L2, 5)
+        ppm_ = 1920 / (2 * S.HFOV_T * float(cam.o[2] - self.hang(t)[2])) * cam.s
+
+        def trim(P, X_, Y_):
+            xi = np.clip(X_.astype(int), 0, cam.w - 1)
+            yi = np.clip(Y_.astype(int), 0, cam.h - 1)
+            below = np.clip(y_cut - P[:, 1], 0, None) * ppm_  # px below the tip's end
+            return d_out[yi, xi] <= 1.5 + 1.2 * below
+
         inner = (leaf_img if leaf_true is None else leaf_true, leaf_a, leaf_d)
         tc, tb = m["t_c"], m["t_b"]
         if tc <= tl < tb:
@@ -1787,7 +1807,7 @@ class Water:
 
                 centre = (c_top + cb) / 2
                 rbound = np.linalg.norm(c_top - cb) / 2 + max(rb_top, rbulb) + 0.0005
-            implicit(cv, cam, E, f, centre, rbound, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin)
+            implicit(cv, cam, E, f, centre, rbound, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin, trim)
         else:
             since = (tl - tb) % S.LOOP_P
             vol = m["pendant_v"](tl)
@@ -1822,7 +1842,7 @@ class Water:
             # scaled about where it hangs from the tip: the bulb stretches and squats below it, the
             # sheath round the tip stays put (scaled about its middle, the top rode up over the leaf)
             f_, c_, rb_, opening = self.tip.body(k, off, (sx, sy), about=self.tip.rest_hang + off)
-            implicit(cv, cam, E, f_, c_, rb_, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin)
+            implicit(cv, cam, E, f_, c_, rb_, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin, trim)
         # the drop that fell, and the satellite from its thread
         since = (tl - tb) % S.LOOP_P
         if since < 16 / S.FPSP:

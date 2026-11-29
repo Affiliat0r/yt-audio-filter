@@ -131,3 +131,9 @@ Shared top fixes: (1) beads legible as lenses, wet tracks, a continuous rivulet;
 
 Round 20 two-review mean **5.025** (round 19: 4.975): kept.
 Shared top fixes: (1) beads as lenses (bead 2 a ghost disc f126–f130), wet tracks, a rivulet feeding the edge drop; (2) impact: a filled tongue thrown downslope with a thick rim, the kept bead from f17; (3) the moon's size (both: ~800 px vs ~120 px for 100 mm) and a scene lit only from behind: point highlights on every bead need a light the scene does not have; 1/3840 s at f/22 cannot be exposed by moonlight; (4) merge wobble gone in ~5 frames (a 20 mm³ pendant rings for 20–40 screen frames); the snowman highlights at f132; (5) rain that boils instead of reading as rain.
+| 21 (A) | 2026-11-29 | 5.7 | 6 | 4.5 | 5 | 7 | 6 | 6 | 5 | 7 |
+| 21 (B) | 2026-11-29 | 4.8 | 5 | 4 | 4.5 | 6 | 5 | 5 | 3 | 6 |
+
+Round 21 two-review mean **5.25**: the best so far (round 20: 5.03), kept.
+Shared top fixes: (1) beads with rims and a soft glint, wet trails, a continuous rivulet joining the drop (its highlight aliases into a zigzag at f115–f117); (2) impact sheets as filled refracting films with a thick rim, more droplets, the kept bead from f17; (3) the dark "ear" on the far side of the tip in every frame (the owner pointed it out too); the f132 stacked highlights; recoil and merge wobble; (4) moon and leaf: translucency over the moon, the cloud's bitten outline; (5) rain over the moon.
+The owner, reviewing the stills: the drop has a weird edge that goes beyond the leaf's boundary. That is the ear: the 3D solve wraps a straight-sided blade wider than this acuminate tip, so its sheath stood out past the leaf. Fixed in round 22 (the water above the tip's end shows only within the leaf's outline and a 1.5 px meniscus, widening as a fillet below it).
