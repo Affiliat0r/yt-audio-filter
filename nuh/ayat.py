@@ -18,8 +18,9 @@ element as a pure function of time. What it draws:
 * each ayah rises in with a soft blur and fades out in the reciter's pause;
 * its words light up one by one as they are recited (unread words dimmed), the
   word being said with a faint warm glow;
-* a gold hairline with a small diamond between Arabic and English, drawn out
-  as the ayah appears, and the ayah's number in Amiri Quran's gold ornament;
+* the ayah's number in Amiri Quran's gold ornament;
+* a column in the lower left, clear of the leaf tip, so the drop and its fall
+  are never covered (owner, 2026-11-29: the centred text blocked the drop);
 * the English a beat after the Arabic;
 * a soft dark scrim at the bottom, constant through the recitation, so the
   text reads on every frame without boxes.
@@ -43,7 +44,8 @@ WORK = OUT / "ayat"
 FRAMES = WORK / "layer"
 
 W, H = 1920, 1080
-BAND_H = 500            # the text layer covers the bottom of the frame, where the trees are dark
+BAND_H = 560            # the text layer covers the bottom of the frame, where the trees are dark
+COLUMN = (70, 1030)     # x range of the text: left of the leaf tip, so the drop and its fall stay clear
 FPS = 24
 LEAD = 0.55             # an ayah begins to appear this long before its first word
 TAIL = 1.8              # the last ayah stays this long after the recitation ends
@@ -55,26 +57,19 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 html, body { margin: 0; background: transparent; overflow: hidden; }
 #band { position: relative; width: %(w)dpx; height: %(h)dpx; }
 #scrim { position: absolute; inset: 0;
-         background: linear-gradient(to bottom, rgba(4,8,16,0) 0%%, rgba(4,8,16,.28) 45%%, rgba(4,8,16,.55) 100%%); }
-#card { position: absolute; inset: 0; display: flex; flex-direction: column;
-        justify-content: flex-end; align-items: center; padding-bottom: 54px; box-sizing: border-box; }
-#ar { font-family: "AmiriQuran"; direction: rtl; color: #fff; font-size: 56px; line-height: 1.85;
-      max-width: 1600px; text-align: center; text-wrap: balance; }
+         background: radial-gradient(ellipse 1150px 560px at 29%% 100%%, rgba(4,8,16,.55) 0%%, rgba(4,8,16,.3) 45%%, rgba(4,8,16,0) 75%%); }
+#card { position: absolute; top: 0; bottom: 0; left: %(left)dpx; width: %(width)dpx; display: flex;
+        flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 50px;
+        box-sizing: border-box; }
+#ar { font-family: "AmiriQuran"; direction: rtl; color: #fff; font-size: 44px; line-height: 1.85;
+      max-width: 100%%; text-align: center; text-wrap: balance; }
 #ar span.w { text-shadow: 0 0 14px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.8); }
 #ar span.num { color: #E6C67E; text-shadow: 0 0 10px rgba(0,0,0,.8); }
-#rule { margin-top: 30px; height: 14px; width: 420px; position: relative; }
-#rule .line { position: absolute; top: 6px; height: 1px; width: 190px;
-              background: linear-gradient(to right, rgba(230,198,126,0), rgba(230,198,126,.85)); }
-#rule .l { left: 0; }
-#rule .r { right: 0; transform: scaleX(-1); }
-#rule .dia { position: absolute; left: 204px; top: 1px; width: 9px; height: 9px; transform: rotate(45deg);
-             border: 1px solid rgba(230,198,126,.95); }
-#en { font-family: "AmiriLatin"; color: #fff; font-size: 30px; line-height: 1.38; letter-spacing: .01em;
-      max-width: 1400px; text-align: center; margin-top: 10px; text-wrap: balance;
+#en { font-family: "AmiriLatin"; color: #fff; font-size: 27px; line-height: 1.4; letter-spacing: .01em;
+      max-width: 100%%; text-align: center; margin-top: 34px; text-wrap: balance;
       text-shadow: 0 0 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.85); }
 </style></head><body><div id="band"><div id="scrim"></div><div id="card">
-<div id="ar"></div><div id="rule"><div class="line l"></div><div class="dia"></div><div class="line r"></div></div>
-<div id="en"></div></div></div>
+<div id="ar"></div><div id="en"></div></div></div>
 <script>
 const AYAT = %(ayat)s;           // [{n, from, to, en, words: [[text, start, end]], num}]
 const FIRST = AYAT[0].from, LAST = AYAT[AYAT.length - 1].to;
@@ -104,12 +99,9 @@ window.seek = function (t) {
   card.style.opacity = vis;
   card.style.transform = `translateY(${((1 - appear) * 12).toFixed(1)}px)`;
   card.style.filter = vis < 1 ? `blur(${((1 - vis) * 5).toFixed(2)}px)` : 'none';
-  const rule = q(ease((t - a.from - 0.15) / 0.7), 0.05);
-  document.querySelectorAll('#rule .line').forEach(l => l.style.width = (190 * rule) + 'px');
-  document.querySelector('#rule .dia').style.opacity = rule;
   const en = q(ease((t - a.from - 0.3) / 0.6), 0.05);
   document.getElementById('en').style.opacity = 0.9 * en;
-  const key = [k, appear, leave, rule, en];
+  const key = [k, appear, leave, en];
   a.words.forEach(([w, s, e], i) => {
     const lit = q(ease((t - s + 0.05) / 0.3), 0.1);
     const glow = q(ease((t - s + 0.05) / 0.25) * ease((e + 0.25 - t) / 0.35), 0.1);
@@ -158,6 +150,7 @@ class Layer:
         page = WORK / "layer.html"
         page.write_text(PAGE % {"quran": (FONTS / "AmiriQuran.ttf").as_uri(),
                                 "latin": (FONTS / "Amiri-Regular.ttf").as_uri(), "w": W, "h": BAND_H,
+                                "left": COLUMN[0], "width": COLUMN[1] - COLUMN[0],
                                 "ayat": json.dumps(layout(film_seconds), ensure_ascii=False)}, encoding="utf-8")
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.launch(channel="msedge", headless=True,
