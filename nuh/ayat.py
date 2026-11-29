@@ -65,7 +65,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
       white-space: nowrap; text-align: center; }
 #ar span.w { text-shadow: 0 0 14px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.8); }
 #ar span.num { color: #E6C67E; text-shadow: 0 0 10px rgba(0,0,0,.8); }
-#en { font-family: "AmiriLatin"; color: #fff; font-size: 27px; line-height: 1.4; letter-spacing: .01em;
+#en { font-family: "AmiriLatin"; color: #fff; font-size: 31px; line-height: 1.38; letter-spacing: .01em;
       max-width: 1500px; text-align: center; margin-top: 30px; text-wrap: balance;
       text-shadow: 0 0 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.85); }
 </style></head><body><div id="band"><div id="scrim"></div><div id="card">
