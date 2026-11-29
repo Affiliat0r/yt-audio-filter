@@ -36,7 +36,12 @@ every video session reads first.
 ## Do this on the PC
 
 1. `git fetch origin ccr-26c56152-rf96px && git checkout ccr-26c56152-rf96px`
-2. Put the downloaded `surah_nuh_leaf_1080p_small.mp4` somewhere, e.g. `output\nuh\`.
+2. **Get the video onto the PC: it is not in git and never will be** (GitHub
+   refuses files over 100 MB, and a film in git stays in the history forever).
+   The owner downloads `surah_nuh_leaf_1080p_small.mp4` (151 MB) from the chat
+   (the cloud session sent it there twice) and saves it as
+   `output\nuh\surah_nuh_leaf_1080p_small.mp4` in the repo. If it is not
+   there, ask the owner for it; don't look for it on the branch.
 3. Make sure the upload extra is installed: `pip install -e ".[upload]"`.
 4. Upload and set the thumbnail in one command:
    ```bash

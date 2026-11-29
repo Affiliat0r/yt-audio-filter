@@ -191,6 +191,9 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
   the PC has it. When work moves from the cloud to the PC, leave a `HANDOVER.md`
   on the branch: state, files and where they are, the exact steps, the owner's
   rules, what to record afterwards.
+  Say in it **how the video reaches the PC**: it is not in git (GitHub refuses
+  files over 100 MB), so the owner downloads it from the chat. The first
+  handover only said "the downloaded file", and the PC went looking on the branch.
 - **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
   crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
   720p, and keep the master on disk for upload.
