@@ -1,7 +1,7 @@
 # Surah Nuh — a leaf in the rain
 
 > **Before working on this film (or making a new one), read
-> [docs/premium-video-playbook.md](../docs/premium-video-playbook.md).** It holds what
+> [docs/lessons-learned.md](../docs/lessons-learned.md) (Part I and the Nuh notes in Part II).** It holds what
 > 23 review rounds taught: the owner's standing rules, the review loop, the
 > rendering bugs that cost the most, and what is still open. Improve this film
 > with `/nuh-improve`; start a new one with `/premium-video`.

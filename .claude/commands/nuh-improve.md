@@ -73,8 +73,17 @@ the renderer `nuh/shot.py`, the develop `nuh/photocraft.py`, the review pack
    Commit with a message naming the round and the fixes, push, and start the
    next round.
 
-The costly mistakes of the first 23 rounds, and what fixed them, are in
-`docs/premium-video-playbook.md` §5 and `docs/lessons-learned.md` (2026-11-29).
+This is the review-loop stage of `/premium-video` for the leaf film. The costly
+mistakes of the first 23 rounds, and what fixed them, are in
+`docs/lessons-learned.md` (Part I, the Nuh notes in Part II, the 2026-11-29
+incidents).
+
+## At the end of every session
+
+Update `docs/lessons-learned.md` yourself, unasked: any owner correction or new
+standing rule (also into the rules below), any fix that took more than one
+guess (Part III), any technique worth reusing (Part I). Commit it with the work
+and say in the reply what was added.
 
 ## Standing rules from the user
 
