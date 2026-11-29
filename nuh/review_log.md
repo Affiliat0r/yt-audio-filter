@@ -126,3 +126,8 @@ Shared top fixes: (1) beads as lenses, wet trails, a moving rivulet (the margin 
 
 Round 19 two-review mean **4.975** (round 18: 5.05): a tie, kept.
 Shared top fixes: (1) beads legible as lenses, wet tracks, a continuous rivulet; (2) impacts: a filled lamella with a thick rim, ejecta fanned downslope (raindrop 0 still throws upslope), the along-leaf momentum carried by the deposited water; (3) rain that reads as rain over the bright sky, near-field and in-focus drops; (4) moon size, a stated light; (5) necking as two spheres at f132–f133, the merge and the neck in the same frame; a dark lobe over the tip; a ghost second rim outside the drop's lower edge (f0, f114, f133, f134). Also: strikes 0 and 1 show no kick on the measured edge.
+| 20 (A) | 2026-11-29 | 4.85 | 6 | 4 | 4 | 6 | 4 | 5 | 4 | 6 |
+| 20 (B) | 2026-11-29 | 5.2 | 6 | 4 | 5 | 6 | 5 | 5 | 4 | 7 |
+
+Round 20 two-review mean **5.025** (round 19: 4.975): kept.
+Shared top fixes: (1) beads as lenses (bead 2 a ghost disc f126–f130), wet tracks, a rivulet feeding the edge drop; (2) impact: a filled tongue thrown downslope with a thick rim, the kept bead from f17; (3) the moon's size (both: ~800 px vs ~120 px for 100 mm) and a scene lit only from behind: point highlights on every bead need a light the scene does not have; 1/3840 s at f/22 cannot be exposed by moonlight; (4) merge wobble gone in ~5 frames (a 20 mm³ pendant rings for 20–40 screen frames); the snowman highlights at f132; (5) rain that boils instead of reading as rain.

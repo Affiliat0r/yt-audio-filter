@@ -97,6 +97,8 @@ def main(argv):
         + f"{S.SHUTTER} of a frame = 1/{int(round(S.FPSP / S.SHUTTER))} s)\n"
         + "\n".join(f"  frame {fi:3d}  ({fi / 24:4.2f} s)  {e}" for fi, e in events)
         + f"\n\nlens: {S.FOCAL_MM:.0f} mm, f/{S.FSTOP:g}, focused {S.FOCUS * 100:.0f} cm away; 1920x1080; loop {L} frames\n"
+        + f"light: the moon behind the leaf, and a small softbox key camera-left and above ({T.KEY_E} against the moon's {S.MOONLIGHT} on the leaf, "
+        + f"~{math.degrees(T.KEY_SIGMA) * 2.35:.0f} deg across), which is what exposes 1/3840 s at f/22; the moon is drawn larger than this lens would (the owner's choice)\n"
     )
 
     # full-resolution frames for every still

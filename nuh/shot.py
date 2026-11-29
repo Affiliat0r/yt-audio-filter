@@ -205,6 +205,13 @@ def moon_dir():
 
 
 MD = moon_dir()
+# the key: 1/3840 s at f/22 cannot be exposed by the moon alone, so (as night rain macro is shot) a
+# small softbox camera-left and above, dim and cool to match the moon, lights the water: it is what
+# the beads and sheets catch; the leaf, waxy and dark, takes little of it
+KEY_DIR = np.array([-0.55, 0.55, 0.63]) / np.linalg.norm([-0.55, 0.55, 0.63])
+KEY_SIGMA = math.radians(6.0)  # the softbox, ~14 degrees across from the leaf
+KEY_E = 0.3  # its irradiance at the leaf (the moon's units): a quarter of the moon's
+KEY_RAD = KEY_E / (2 * math.pi * KEY_SIGMA**2)
 
 
 def disc_blur(img, diameter):
@@ -381,6 +388,8 @@ class Env:
         # clouds it lights (the moon drawn in the sky is wider and dimmed so its face doesn't clip).
         # A drop images it as a sharp glint. Its irradiance spread over a lobe a little wider than
         # the moon, so the supersampled pixels catch it.
+        thk = np.arccos(np.clip(d @ KEY_DIR, -1, 1))
+        out += (KEY_RAD * np.exp(-0.5 * (thk / KEY_SIGMA) ** 2))[..., None].astype(np.float32) * MOON_COL
         if not glint:
             return out
         th = np.arccos(np.clip(d @ MD, -1, 1))
@@ -732,6 +741,7 @@ class Leaf:
         E = S.MOONLIGHT * MOON_COL
         through = trans / math.pi * E * np.clip(-nl, 0, None)[:, None]
         face = front / math.pi * E * np.clip(nl, 0, None)[:, None] + front * SKY_A * (0.5 + 0.5 * np.clip(n[:, 1], 0, 1))[:, None]
+        face = face + front / math.pi * (KEY_E * MOON_COL) * np.clip(n @ KEY_DIR.astype(np.float32), 0, None)[:, None]  # the key, on the dark face
         # the sky in the cuticle: where the leaf turns edge-on (its curled margin) the fine relief's
         # normals swing through grazing every frame and drew a glitter of specks; there the sheen
         # follows the leaf's shape, as a waxy surface seen that glancingly does
@@ -796,7 +806,7 @@ def _leaf_at(Q, cam, leaf_img):
     return remap_pts(leaf_img, qx, qy)
 
 
-def _out_of_water(t1, Q, n2, E, cam, leaf_img, leaf_plane, D=None):
+def _out_of_water(t1, Q, n2, E, cam, leaf_img, leaf_plane, D=None, glint=True):
     """A ray inside the water reaching its surface at Q (outward normal n2): it leaves, refracted,
     and sees the world, or the leaf if it heads into it; or it is reflected back inside (total
     internal reflection), and is taken as mostly lost."""
@@ -804,18 +814,18 @@ def _out_of_water(t1, Q, n2, E, cam, leaf_img, leaf_plane, D=None):
     t2 = _unit(t2)
     # how much the water bent the ray: past a few degrees it forms its own sharp image of the world
     sharp = 1.0 if D is None else smoothstep(math.radians(1.5), math.radians(8.0), np.arccos(np.clip(np.sum(t2 * D, -1), -1, 1)))
-    col = E.look(t2, sharp)
+    col = E.look(t2, sharp, glint=glint)
     if leaf_plane is not None:
         p0, nL = leaf_plane
         into = np.sum(t2 * nL, -1) < -1e-3
         if into.any():
             s_ = np.sum((p0 - Q[into]) * nL, -1) / np.sum(t2[into] * nL, -1)
             col[into] = _leaf_at(Q[into] + t2[into] * np.clip(s_, 0, 0.01)[..., None], cam, leaf_img)
-    tir = E.look(_unit(t1 - 2 * np.sum(t1 * n2, -1, keepdims=True) * n2)) * 0.45
+    tir = E.look(_unit(t1 - 2 * np.sum(t1 * n2, -1, keepdims=True) * n2), glint=glint) * 0.45
     return np.where(ok[..., None], col, tir)
 
 
-def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None, glint=True):
+def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None, glint=True, glint_tr=True):
     """Radiance seen along D where it enters water with outward normal n: Fresnel reflection of the
     world, plus what the refracted ray finds: the leaf under the water, or the world through the
     far surface. exit_fn(t1) -> (Q, n2, on_leaf, Q_leaf)."""
@@ -825,7 +835,7 @@ def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None, glint=
     t1, _ = _refract(D, n, 1 / N_WATER)
     t1 = _unit(t1)
     Q, n2, on_leaf, QL = exit_fn(t1)
-    tr = _out_of_water(t1, Q, n2, E, cam, leaf_img, leaf_plane, D)
+    tr = _out_of_water(t1, Q, n2, E, cam, leaf_img, leaf_plane, D, glint=glint_tr)
     if on_leaf is not None and on_leaf.any():
         # the leaf under the cap: the cap is a lens over a backlit, translucent leaf and gathers its
         # light (as bright as the Cycles stills show it); toward the rim the ray meets the leaf at a
@@ -1061,7 +1071,9 @@ def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane)
             return Q, nrm(Q), on, Ph + t1 * np.minimum(s_leaf, s_out)[:, None]
 
         col = np.zeros(X.shape + (3,), np.float32)
-        col[hit] = surface_colour(Dh, nrm(Ph), exit_fn, E, cam, leaf_img, leaf_plane, glint=False)
+        # (a bead on the leaf: its glint is drawn where it is; the moon sampled through a thin bead
+        # seen edge-on threw a ribbon of specks)
+        col[hit] = surface_colour(Dh, nrm(Ph), exit_fn, E, cam, leaf_img, leaf_plane, glint=False, glint_tr=leaf_plane is None)
         rgb_sum += col * hit[..., None]
         a_sum += hit
     k = len(centres)
@@ -1782,11 +1794,12 @@ class Water:
             sx, sy = 1.0, 1.0
             for bb in m["strikes"]:  # each bead that joins sets it ringing (its lowest mode, ~45 Hz)
                 sm = (tl - bb["t_merge"]) % S.LOOP_P
-                if sm < 0.4:
+                if sm < 0.8 and sm < since:  # (a drop that has since snapped is a new drop)
                     # a pendant this close to its limit is soft in its stretch mode: the joining
                     # bead's momentum sets the whole drop bobbing at ~15 Hz (six frames a cycle here),
-                    # its share of the volume setting the stretch, damped by the contact line
-                    a = min(0.55 * bb["v"] / vol, 0.2) * math.exp(-sm / 0.1) * math.sin(2 * math.pi * 15 * sm)
+                    # its share of the volume setting the stretch; water's viscosity damps it over
+                    # ~R^2/(5 nu) = 0.5 s, the pinned contact line sooner: ~0.25 s
+                    a = min(0.55 * bb["v"] / vol, 0.2) * math.exp(-sm / 0.25) * math.sin(2 * math.pi * 15 * sm)
                     sx, sy = sx * (1 - a / 2), sy * (1 + a)
             if since < 0.15:
                 # what stays is released from the bulb's weight: it springs up (the thread's water
