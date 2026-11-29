@@ -181,6 +181,9 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - **YouTube's daily upload limit** (`400 … exceeded the number of videos they may
   upload`) is per channel and resets within a day; retrying sooner does not help.
 - Thumbnails are rate-limited per channel (~10 back to back earns a 429); pace them.
+- **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
+  crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
+  720p, and keep the master on disk for upload.
 
 ## 10. Checklist before the owner sees anything
 
@@ -214,6 +217,14 @@ and its clouds (its 7° size is the owner's choice); leaves dark; a dim softbox
 key camera-left since round 21. 23 review rounds (`nuh/review_log.md`): best
 two-review mean 5.25 (round 21), kept version 5.1 (round 23), approved by the
 owner on its 16 s preview, full film rendered 2026-11-29.
+
+Rendering the full film: `python -m nuh.shot --frames 0:192` (1920x1080, ~5–6 s a
+frame, ~20 min), then `photocraft.develop(fi, force=True)` for every frame and
+`photocraft.film()` (the loop over the 308 s recitation with fades; a 1080p
+master and a 720p copy, ~15 min of encoding). The paths `output/nuh/raw`,
+`frames` and the films are shared with the old Blender build: render over them
+with `force=True`, and check `output/nuh/raw_rain/` is empty (an old rain layer
+there would be mixed in).
 
 The rendering bugs that cost most, with their fixes:
 
