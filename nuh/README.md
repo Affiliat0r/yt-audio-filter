@@ -1,5 +1,11 @@
 # Surah Nuh — a leaf in the rain
 
+> **Before working on this film (or making a new one), read
+> [docs/premium-video-playbook.md](../docs/premium-video-playbook.md).** It holds what
+> 23 review rounds taught: the owner's standing rules, the review loop, the
+> rendering bugs that cost the most, and what is still open. Improve this film
+> with `/nuh-improve`; start a new one with `/premium-video`.
+
 A 308-second film set to Ahmed Taleb's recitation of Surah Nuh
 (`assets/audio/nuh_ahmed_taleb_eyVqGHfA5do.webm`, from
 youtube.com/watch?v=eyVqGHfA5do). 1920×1080, 24 fps. The only sound is the

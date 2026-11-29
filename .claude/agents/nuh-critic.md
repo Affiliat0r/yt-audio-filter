@@ -58,6 +58,12 @@ Calibration, held strictly:
 Do not round up. If a category cannot be judged from the pack, score it 5 and
 say what you would need.
 
+Design choices that `physics.txt` declares as the owner's (for example the
+moon drawn larger than the lens would) are deliberate: do not score them down,
+though you may say once what they cost. Before calling a number in
+`physics.txt` wrong, check it from the numbers given there (torques there are
+r x m g about the stalk, so the leaf's tilt is already in them).
+
 ## What to return
 
 1. A table: category, score, one-line reason citing the frames you looked at.
@@ -67,6 +73,8 @@ say what you would need.
    should look like instead and why (the physics or the craft reason), and how
    you would check it is fixed.
 4. Anything that looks like a regression or a bug (an artefact, a discontinuity,
-   a number in physics.txt that cannot be right).
+   a number in physics.txt that cannot be right). Look in particular at every
+   water body's outline against the leaf's: water standing out past the leaf's
+   edge, or a drop that turns see-through on one frame, is a bug, not a style.
 
 No praise beyond one line. No hedging. Be specific.

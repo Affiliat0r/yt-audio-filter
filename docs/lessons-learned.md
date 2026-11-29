@@ -131,3 +131,86 @@ join frame by frame before uploading. Caught before upload.
   each side. That is what caught this.
 - Gecko compilations have only one short piece (the 6.5 s opener), so earlier
   Gecko cuts were unaffected.
+
+---
+
+## 2026-11-29 — the "ghost shell" at the drip tip was a bug for 22 rounds
+
+**Symptom.** In the Surah Nuh leaf film (`nuh/`), every review from round 8 on
+named something odd beside the hanging drop: a "pale ghost shell", "bubble",
+"dark flap", "ear", "horn", "thumb". The owner, looking at the round-21 stills
+once: "the droplet still has this weird edge that goes beyond the boundary of
+the leaf".
+
+**What we tried.** It was explained as physics ("a thin sheath of water around
+the blade, seen beyond its silhouette, refracts little"). Several rounds
+patched how it was *shaded* without questioning *that it was there*. First the
+blade slab was translated with the tip, then filled with leaf colour (a
+"thumb"), then limited to the leaf's alpha (an "ear").
+
+**Root cause.** Two bugs. (1) The 3D drop solve (`nuh/tipdrop.py`) wraps a
+straight-sided blade wider than this acuminate tip, so its sheath stood out past
+the rendered leaf. (2) Rays meeting that slab inside the drop sampled the
+background where the slab reached past the real tip, which made the drop
+see-through on some frames.
+
+**Fix.** Rays meet the blade only inside the rendered leaf's alpha. Above the
+tip's end, water shows only within the leaf's outline plus a 1.5 px meniscus,
+the allowance widening below it as a fillet (`trim` in `Water.draw`, `nuh/shot.py`).
+
+**Rules:**
+
+- **A finding named by two reviews in a row is a bug until a zoomed still says
+  otherwise.** Check alpha against the leaf's alpha at 4x before calling it physics.
+- **Show the owner stills early.** One look found what 40 reviews circled.
+- See [premium-video-playbook.md](premium-video-playbook.md) §1, §3, §5.
+
+---
+
+## 2026-11-29 — sampling a source smaller than a sample: blinking glints, specks, necklaces
+
+**Symptom.** In the Nuh film, 30–60 % of leaf glints appeared or vanished every
+frame; the leaf margin glittered; each impact's rim and the rivulet read as a
+"necklace of dots"; a new edge drop's highlight popped in as a hard 3×3 block.
+
+**What we tried.** Widening the moon's glint lobe (more specks, and a white ring
+on strips), jittered supersampling (helped small beads only).
+
+**Root cause.** The moon's reflection was point-sampled from a lobe about as
+narrow as the moon, on surfaces whose normals sweep degrees per pixel; chains of
+small ellipsoids each found their own glint; and the leaf's GGX glint was
+divided by its relief's cosines, near zero where the margin turns edge-on.
+
+**Fix.** Analytic glints at the point whose normal bisects camera and moon,
+intensity F·E·R1R2/4, spread by the lens (`moon_glint`); continuous strips with
+no point glints for rims and rivulets (`film_strip`); the leaf's glint and grazing
+sheen from its geometric normal. Glint persistence went from 0.62–0.68 to 0.88–1.00.
+
+**Rule:** never point-sample a light smaller than a sample. Find highlights
+analytically or integrate them. Measure persistence (match bright components
+frame to frame, ≥ 90 % in quiet frames) before showing the owner.
+
+---
+
+## 2026-11-29 — reviewer noise, reverts, and the owner's rules
+
+**Symptom.** Rounds 5–8 of the Nuh film scored 4.4–5.1 against round 4's single
+5.2, including a round that fixed a visible bug. A second review of the same
+round-4 pack gave 4.5.
+
+**Root cause.** Independent critics differ by ±0.5–0.7 on the same pack, as much
+as most rounds change it.
+
+**Fix.** Two fresh reviews per round, compared by their mean; a difference under
+0.25 is a tie, and ties keep the newer version. A round that broke an owner's
+rule was not kept even at a higher score. Round 9's new moon-seas seed made the
+highlands a heart and lost the seas; nobody noticed for three rounds. A round
+whose only change the owner asked for (the tip-lobe fix) was kept at a 0.25 dip.
+
+**Rules:**
+
+- **Two reviews per round, a tie band, and the owner's standing rules above the score.**
+- **Check the owner's rules on every round's full frame, not just the fixes**:
+  a change elsewhere (here, a noise seed) can break one silently.
+- **Critics penalise declared owner choices anyway** (the moon's size). State
+  them in the pack, and keep the rubric's exemption.

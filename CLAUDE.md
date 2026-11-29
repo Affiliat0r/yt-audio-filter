@@ -29,6 +29,24 @@ an error you haven't explained. See the 2026-11-21 entry.
 When a premise changes (e.g. "sources are 360p"), grep the code, the
 `.claude/commands/` workflows and this file for it, and update every copy.
 
+**Making a film** (the Surah Nuh leaf film in `nuh/`, Elif-Ba in `elifba/`, or
+a new one): read [docs/premium-video-playbook.md](docs/premium-video-playbook.md)
+first and work with `/premium-video` (a new film) or `/nuh-improve` (the leaf
+film). The playbook's non-negotiables:
+
+- **The owner's eye and standing rules come before any reviewer's score.** Show
+  stills early; what they point at is the top fix. A change that breaks one of
+  their rules is reverted at any score.
+- **Iteration speed decides quality.** Render in code, check every fix on
+  full-resolution before/after crops of the named frames, and review with two
+  fresh critics per round (mean of two, a tie under 0.25 keeps the newer).
+- **A finding two reviews repeat is a bug until a 4x still proves otherwise.**
+  Never explain an artefact away as physics.
+- **Never point-sample a light smaller than a sample**, and check every
+  silhouette against the surface it sits on.
+- **No film in git; a 16 s preview before the full render; no full render
+  without the owner's OK.**
+
 ## Development Commands
 
 Standard for the toolchain: `pip install -e .`, `black src/`, `mypy src/`,
