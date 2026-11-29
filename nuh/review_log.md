@@ -75,3 +75,8 @@ Shared asks across the four latest reviews: beads as lenses (rim, steady glint),
 
 Round 9 two-review mean **4.9** (round 8: 4.8): kept.
 Shared asks: impacts readable (a refracting sheet with a bright rim skidding downslope; a bead after; the canopy drip a visible spread and recoil); beads with real optics (inverted sky, dark TIR rim, a glint that slides, not pops) and wet tracks; a moonlit night (sky median well below 220, a compact bright core) — and the bright cloud's outline reads as a heart, which must go; rain that doesn't boil; the "bubble shell" beside the tip; coalescence wobble and recoil; a wettable leaf (drip tips are on wettable leaves); leaf stiffness may be low.
+| 10 (B) | 2026-11-29 | 4.3 | 6 | 3 | 3 | 6 | 4 | 5 | 3 | 5 |
+| 10 (A) | 2026-11-29 | 4.6 | 5 | 3 | 4 | 6 | 4 | 6 | 4 | 5 |
+
+Round 10 two-review mean **4.45** (round 9: 4.9): dropped, reverted to round 9. The new 15 Hz merge wobble stretched the drop off the tip at f94 (a capsule with a dark sickle over the leaf).
+Shared top fixes: (1) beads visible as water: 25–37 px lenses with dark rim, steady glint on the moon side, caustic, sliding at their speeds with fading wet tracks; a margin line feeding the edge drop; (2) impacts by Weber number: a lamella 60–90 px with bright rim, ejecta as streaks downslope, a kept bead at f+1; the canopy drip spreads and recoils; (3) tip artefacts: dark flap at f138, ghost shell outside the leaf at f132/f172, horizontal seams and blocky refraction inside the drop; (4) moon size (owner keeps it), the centred frontal dot in drops, the leaf lit evenly from the front instead of rim-lit; (5) 40–60 % of leaf specks blink per frame; rain contrast ~2 %, invisible against the moon.
