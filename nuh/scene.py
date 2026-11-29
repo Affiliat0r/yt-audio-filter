@@ -161,7 +161,7 @@ RAIN_V = terminal_velocity(RAIN_D)  # the background rain's speed
 # The rain is its own render layer, far behind the leaf only: a drop within a metre of the lens
 # crosses the frame in two or three frames and flashes. Each drop glows evenly (no refraction
 # glints, which change shape every frame), cool white, and the develop sets how strong it reads.
-RAIN_NEAR, RAIN_FAR = 1.5, 12.0  # metres behind the leaf: a range of depths, so of sizes and speeds
+RAIN_NEAR, RAIN_FAR = 4.0, 20.0  # metres behind the leaf: a range of depths, so of sizes and speeds
 RAIN_BASE = 0.3  # a drop's glow away from the moon, against its glow in line with it
 SPLASH_KEEP = 0.6  # share left on the leaf by a raindrop that splashes hard (splash_keep sets each)
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
@@ -461,7 +461,9 @@ def mechanics(verbose=False):
         print("water in: the beads above, plus runoff and the edge drop, both fed by drips landing on the leaf's upper half (out of frame)")
         print(f"rain: {RAIN_HITS} raindrops a loop on the leaf's {catch * 1e4:.1f} cm2 seen from above: {rain_rate:.0f} drops/m2/s, "
               f"{rain_rate * rain_drop * 3.6e6:.1f} mm/h; the leaf sheds {v_fall * 1e9:.1f} mm3 every {LOOP_S} s on screen")
-        print(f"leaf: inertia {inertia:.3g} kg m2, stiffness {k:.3g} N m/rad, mass {dm.sum() * 1e3:.2f} g")
+        print(f"leaf: inertia {inertia:.3g} kg m2, stiffness {k:.3g} N m/rad, mass {dm.sum() * 1e3:.2f} g; "
+              f"natural frequency {LEAF_FREQ:g} Hz, damping ratio {LEAF_ZETA:g}; weight torques are r x m g about the stalk axis, "
+              f"so the leaf's tilt is in them")
         print(f"swing: max {math.degrees(np.abs(th).max()):.2f} deg, tip moves up to {tipdisp.max() * 1e3:.2f} mm; loop end {math.degrees(th[-1]):.3f} vs start {math.degrees(th[0]):.3f}")
         evs = sorted([(b["t_imp"], f"{'edge drop slides' if b['margin'] else 'strike'} {i}") for i, b in enumerate(strikes)] + [(t_b, "snap")])
         for j, (t0, lab) in enumerate(evs):

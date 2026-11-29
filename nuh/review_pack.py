@@ -100,11 +100,12 @@ def main(argv):
     )
 
     # full-resolution frames for every still
-    DROP = [-60, -40, -20, -8, "c0", "c1", 0, 1, 2, 4, 6]  # around the pinch-off fb ("cN": fc + N)
+    DROP = [-60, -40, -20, -8, -6, -4, "c0", "c1", 0, 1, 2, 4, 6]  # around the pinch-off fb ("cN": fc + N)
     drop_seq = [((fc + int(k[1:])) if isinstance(k, str) else (fb + k)) % L for k in DROP]
     IMP = (0, 1, 2, 3, 5)  # the frame it lands in, then the splash, the retraction and the bead
     merges = sorted({f(b["t_merge"]) for b in mech["strikes"]})
-    need = set([0, 1, L - 2, L - 1, 24, (fb + 2) % L]) | set(drop_seq) | set(merges) | {(x + 1) % L for x in merges}
+    MERGE_K = (0, 1, 2, 3, 5)  # the frame a bead joins and the wobble after it
+    need = set([0, 1, L - 2, L - 1, 24, (fb + 2) % L]) | set(drop_seq) | {(x + k) % L for x in merges for k in MERGE_K}
     for _, b in impacts:
         fi = int(np.floor(b["t_imp"] * S.FPSP))
         need |= {(fi + k) % L for k in IMP}
@@ -162,10 +163,10 @@ def main(argv):
     # each bead joining the drop: the frame it joins and the next (the drop should step up and wobble)
     tiles = []
     for fi in merges:
-        for k in (0, 1):
+        for k in MERGE_K:
             x, y = at(shot.water.hang((fi + k) / S.FPSP))
             tiles.append(label(crop(rd(fi + k), x, y + 30, 200, 2), f"f{(fi + k) % L} bead joins" if k == 0 else f"f{(fi + k) % L}"))
-    cv2.imwrite(str(out / "merges.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    cv2.imwrite(str(out / "merges.jpg"), grid(tiles, len(MERGE_K)), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # whole frames, and every rendered frame small, in time order
     tiles = [label(cv2.resize(rd(fi), (480, 270)), f"f{fi} {fi / 24:.2f}s") for fi in sorted(need)]
     cv2.imwrite(str(out / "time_sheet.jpg"), grid(tiles, 5), [cv2.IMWRITE_JPEG_QUALITY, 88])

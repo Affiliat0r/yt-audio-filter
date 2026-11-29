@@ -1456,6 +1456,9 @@ class Water:
                 continue
             if v < -0.8:
                 continue
+            # none where an impact's sheet will run (it would sweep them up, and they would stay)
+            if any(np.linalg.norm(pl - S.local(*map(np.array, b["path"][0]))) < 0.009 for b in mech["strikes"] if not b["margin"]):
+                continue
             self.resting.append((u, v, vol))
         us = np.linspace(*RIVULET_U, 600)
         P = S.local(us, np.full_like(us, RIVULET_V))
@@ -1501,8 +1504,10 @@ class Water:
             down /= np.linalg.norm(down)
             side = np.cross(n, down)
             drops = []
-            phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2 * math.pi
-            w = 1 + 0.8 * np.cos(phis)  # more downhill: the drop arrived moving that way
+            # an oblique hit (65 degrees off the normal) throws its sheet forward and breaks it at the
+            # front: the fingers, and the droplets they throw, fan downslope (Bird et al. 2009)
+            phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2.6 - 1.3
+            w = 1 + 0.8 * np.cos(phis)
             vols = out_v * w / w.sum()
             vols = vols * np.exp(rng.normal(0, 0.5, nf))  # fingers break unevenly
             vols = vols * (out_v / vols.sum()) if out_v > 0 else vols * 0
@@ -1516,7 +1521,8 @@ class Water:
                 dirn = math.cos(el) * radial + math.sin(el) * n
                 tau0 = rng.uniform(1.0, 2.0) * t_max
                 p0 = p + radial * b["r"] * beta * 1.05 + n * b["r"] * 0.8
-                drops.append((tau0, p0, U * dirn, rr))
+                # and they keep part of the drop's along-leaf speed (v sin(inc))
+                drops.append((tau0, p0, U * dirn + down * b["speed"] * math.sin(inc) * 0.35, rr))
             self.splash.append(dict(b=b, beta=beta, t_max=t_max, drops=drops, nf=nf, phis=phis, down=down, side=side, We=We, elong=elong,
                                     crown=(1 - b["keep"]) / 0.4))
 
@@ -1608,7 +1614,8 @@ class Water:
                 Rs = max(Rs, 0.3 * b["r"])
                 el = min(sp["elong"], 1.8)
                 el = 1 + (el - 1) * min(1.0, Rs / (b["r"] * sp["beta"]))  # the puddle rounds up as it recedes
-                cen = p + down * Rs * (el - 1) * 0.9
+                # the drop lands at the sheet's upslope end: the sheet runs out ahead of it
+                cen = p + down * Rs * (el - 0.55)
                 h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00004), Rs)
                 ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
                 # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We)
@@ -1720,6 +1727,7 @@ class Water:
                 y_n = cb[1] + 0.85 * rbulb  # the neck: just above the bulb, where it pinches first
                 r_here = max(math.sqrt(max(rbulb**2 - (0.85 * rbulb) ** 2, 0)), r_c0 + (r_att - r_c0) * (y_n - y_c0) / max(y_att - y_c0, 1e-6))
                 pinch = 1 - min(1.0, neck_radius(tau_b, 1.0) / r_here)
+                waist = 0.4 * float(smoothstep(0.0, 0.7 * T_n, tau))  # the bulb first sinks, then draws in a waist
 
                 def f(Q):
                     y = Q[..., 1]
@@ -1728,7 +1736,7 @@ class Water:
                     # the shoulder from the bulb up to the sheath, drawn in at its middle: a pendant past
                     # critical has a waist under the attachment, over the bulb (straight, it drew a cylinder)
                     tt = np.clip((y - y_c0) / max(y_att - y_c0, 1e-6), 0, 1)
-                    cone = r_c0 + (r_att - r_c0) * tt - 0.4 * r_c0 * np.sin(math.pi * tt) ** 1.5
+                    cone = r_c0 + (r_att - r_c0) * tt - waist * r_c0 * np.sin(math.pi * tt) ** 1.5
                     cone = np.where(y >= y_c0, cone, 0.0)
                     r = np.maximum(sph, cone) * (1 - pinch * np.exp(-(((y - y_n) / 0.0005) ** 2)))
                     fr = rad - r
