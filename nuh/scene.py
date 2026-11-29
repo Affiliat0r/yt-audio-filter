@@ -124,13 +124,15 @@ MOON_STRENGTH = 0.42  # its brightness: below clipping, so its face keeps its de
 CLOUD_BAND = (0.2, -0.6, -12.0)  # a band of cloud across the moon: strength, offset (moon radii), angle (deg)
 CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
 FSTOP = 22.0  # stopped well down, as macro often is: the moon and clouds keep their shapes
-SHUTTER = 0.1  # of a frame: 1/960 s. A splash is over within a millisecond and its droplets fly at
-# metres a second: at 1/192 s each smeared into a streak too faint to see. Short, as splashes are filmed.
+SHUTTER = 0.025  # of a frame: 1/3840 s. A splash is over within milliseconds and its droplets fly at
+# metres a second: at 1/192 s each smeared into an invisible streak, at 1/960 s their glints into
+# white sparks. Short, as splashes are filmed: droplets read as droplets.
 
 # ---------------------------------------------------------------- water
 THETA = math.radians(95)  # contact angle on the waxy leaf
-TIP_RC = 0.0011  # the drop wets the drip tip's last 3 mm: its contact line rings the tip where it
-TIP_U = 0.965  # is 2.2 mm wide, and the tip's end hangs inside it. A pear, not a ball on a point.
+TIP_U = 0.975  # the drop wets the drip tip's last 2.2 mm: its contact line is the loop where the
+# blade (2.7 mm wide there) enters the water, and the tip's end hangs inside it (nuh.tipdrop)
+BLADE_HALF = 0.0002  # m: half the blade's thickness with its meniscus, the loop's half-height
 MERGE_U = TIP_U - 0.012  # a bead joins the drop when it reaches the wetted sheath, 1 mm above it
 NECK_S = 0.03  # past critical, the drop stretches and necks for this long (s) before it snaps
 NECK_A = 0.5 * 9.81  # how fast the bulb pulls away while it necks (m/s^2)
@@ -155,13 +157,13 @@ LEAF_ZETA = 0.06
 CANOPY_V = math.sqrt(2 * 9.81 * 0.4)
 STRIKES = [
     dict(frame=10, uv=(0.84, 0.22), r=0.00085, v=RAIN_V),
-    dict(frame=40, uv=(0.82, 0.30), r=0.00125, v=CANOPY_V, canopy=True),
+    dict(frame=40, uv=(0.82, 0.30), r=0.00105, v=CANOPY_V, canopy=True),
     dict(frame=120, uv=(0.90, 0.30), r=0.0010, v=RAIN_V, snap=True),
     dict(frame=165, uv=(0.93, 0.10), r=0.0010, v=CANOPY_V, canopy=True),
     # drops forming on the lower edge, fed by the rivulet that runs down it: each hangs off the
     # margin and swells for `grow` frames, then breaks away (frame) and runs down the edge to the tip
-    dict(frame=18, uv=(0.72, -0.95), r=0.00085, v=0.0, margin=True, grow=150),
-    dict(frame=130, uv=(0.86, -0.95), r=0.0008, v=0.0, margin=True, grow=120),
+    dict(frame=18, uv=(0.72, -0.95), r=0.0007, v=0.0, margin=True, grow=150),
+    dict(frame=130, uv=(0.86, -0.95), r=0.00065, v=0.0, margin=True, grow=120),
 ]
 RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy") and not sk.get("margin"))
 
@@ -284,6 +286,16 @@ WET_HYST = 0.3  # in the rivulet's wet track a drop is held back far less: pinni
 # surface (receding against advancing angle) is a fraction of what it is on dry wax
 
 
+def tip_rc():
+    """When the drop lets go depends on the length of its contact line (Tate's law: surface
+    tension along it holds the weight), so the release volume is that of a ring of the same
+    perimeter as the slit-shaped loop around the blade."""
+    m1, m2 = world(np.array(TIP_U), np.array(1.0)), world(np.array(TIP_U), np.array(-1.0))
+    a, b = np.linalg.norm(m1 - m2) / 2, BLADE_HALF
+    perim = math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))  # Ramanujan
+    return perim / (2 * math.pi)
+
+
 def strike_slide(uv, v_bead, seed, wet=False):
     """A bead's path from the strike to the hanging drop, and its slide along it."""
     path = bead_path(*uv)
@@ -331,8 +343,10 @@ def mechanics(verbose=False):
     # it snaps about NECK_S later; the instant is put where the shutter is closed (the next 0.6 of a
     # frame), so no exposure straddles it
     t_b = (math.floor((t_c + NECK_S) * FPSP) + 0.6) / FPSP
-    fam = W.pendant_family(TIP_RC)
-    v_crit = fam[-1][0]
+    fam = W.pendant_family(tip_rc())
+    from . import tipdrop
+
+    v_crit = tipdrop.critical()  # the 3D shape on the slanted tip: the largest volume it holds
     v_total = v_crit + 0.6 * last["v"]
     v_fall = W.FALL_FRACTION * v_total
     v_rest = v_total - v_fall
