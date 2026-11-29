@@ -181,6 +181,11 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - **YouTube's daily upload limit** (`400 … exceeded the number of videos they may
   upload`) is per channel and resets within a day; retrying sooner does not help.
 - Thumbnails are rate-limited per channel (~10 back to back earns a 429); pace them.
+- **Uploads run on the owner's PC.** The YouTube credentials live only there
+  (`~/.yt-audio-filter/`); a cloud session has none, and can reach the PC only
+  if the owner shares a folder through Remote Control. From the cloud, prepare
+  everything instead (a metadata JSON in `examples/`, the thumbnail, the
+  video sent to the owner) and give the exact command to run there.
 - **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
   crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
   720p, and keep the master on disk for upload.
