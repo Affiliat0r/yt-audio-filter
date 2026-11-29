@@ -19,8 +19,8 @@ element as a pure function of time. What it draws:
 * its words light up one by one as they are recited (unread words dimmed), the
   word being said with a faint warm glow;
 * the ayah's number in Amiri Quran's gold ornament;
-* a column in the lower left, clear of the leaf tip, so the drop and its fall
-  are never covered (owner, 2026-11-29: the centred text blocked the drop);
+* centred, each ayah's Arabic on one line (a long ayah is set smaller), so the
+  block stays low and leaves the drop at the leaf tip clear (owner, 2026-11-29);
 * the English a beat after the Arabic;
 * a soft dark scrim at the bottom, constant through the recitation, so the
   text reads on every frame without boxes.
@@ -45,7 +45,8 @@ FRAMES = WORK / "layer"
 
 W, H = 1920, 1080
 BAND_H = 560            # the text layer covers the bottom of the frame, where the trees are dark
-COLUMN = (70, 1030)     # x range of the text: left of the leaf tip, so the drop and its fall stay clear
+AR_SIZE = 44            # px; an ayah too long for one line at this size is set smaller
+AR_MAX_W = 1720         # px: the widest an ayah's one line may be
 FPS = 24
 LEAD = 0.55             # an ayah begins to appear this long before its first word
 TAIL = 1.8              # the last ayah stays this long after the recitation ends
@@ -57,16 +58,15 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 html, body { margin: 0; background: transparent; overflow: hidden; }
 #band { position: relative; width: %(w)dpx; height: %(h)dpx; }
 #scrim { position: absolute; inset: 0;
-         background: radial-gradient(ellipse 1150px 560px at 29%% 100%%, rgba(4,8,16,.55) 0%%, rgba(4,8,16,.3) 45%%, rgba(4,8,16,0) 75%%); }
-#card { position: absolute; top: 0; bottom: 0; left: %(left)dpx; width: %(width)dpx; display: flex;
-        flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 50px;
-        box-sizing: border-box; }
-#ar { font-family: "AmiriQuran"; direction: rtl; color: #fff; font-size: 44px; line-height: 1.85;
-      max-width: 100%%; text-align: center; text-wrap: balance; }
+         background: linear-gradient(to bottom, rgba(4,8,16,0) 40%%, rgba(4,8,16,.3) 70%%, rgba(4,8,16,.5) 100%%); }
+#card { position: absolute; inset: 0; display: flex; flex-direction: column;
+        justify-content: flex-end; align-items: center; padding-bottom: 48px; box-sizing: border-box; }
+#ar { font-family: "AmiriQuran"; direction: rtl; color: #fff; font-size: %(ar_size)dpx; line-height: 1.85;
+      white-space: nowrap; text-align: center; }
 #ar span.w { text-shadow: 0 0 14px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.8); }
 #ar span.num { color: #E6C67E; text-shadow: 0 0 10px rgba(0,0,0,.8); }
 #en { font-family: "AmiriLatin"; color: #fff; font-size: 27px; line-height: 1.4; letter-spacing: .01em;
-      max-width: 100%%; text-align: center; margin-top: 34px; text-wrap: balance;
+      max-width: 1500px; text-align: center; margin-top: 30px; text-wrap: balance;
       text-shadow: 0 0 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.85); }
 </style></head><body><div id="band"><div id="scrim"></div><div id="card">
 <div id="ar"></div><div id="en"></div></div></div>
@@ -84,6 +84,10 @@ function build(k) {
                                  ar.appendChild(s); ar.appendChild(document.createTextNode(' ')); return s; });
   const num = document.createElement('span'); num.className = 'num'; num.textContent = a.num; ar.appendChild(num);
   document.getElementById('en').textContent = a.en;
+  // one line per ayah: a long one is set smaller rather than wrapped
+  ar.style.fontSize = '%(ar_size)dpx';
+  const wide = ar.scrollWidth;
+  if (wide > %(ar_max_w)d) ar.style.fontSize = (%(ar_size)d * %(ar_max_w)d / wide).toFixed(1) + 'px';
   shown = k;
 }
 window.seek = function (t) {
@@ -150,7 +154,7 @@ class Layer:
         page = WORK / "layer.html"
         page.write_text(PAGE % {"quran": (FONTS / "AmiriQuran.ttf").as_uri(),
                                 "latin": (FONTS / "Amiri-Regular.ttf").as_uri(), "w": W, "h": BAND_H,
-                                "left": COLUMN[0], "width": COLUMN[1] - COLUMN[0],
+                                "ar_size": AR_SIZE, "ar_max_w": AR_MAX_W,
                                 "ayat": json.dumps(layout(film_seconds), ensure_ascii=False)}, encoding="utf-8")
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.launch(channel="msedge", headless=True,
