@@ -142,3 +142,12 @@ The owner, reviewing the stills: the drop has a weird edge that goes beyond the 
 
 Round 22 two-review mean **5.0** (round 21: 5.25): a drop of 0.25, but round 22's only change is the owner's fix (the lobe past the leaf's edge), so it is kept, as the moon fix was.
 Shared top fixes: (1) the sheet as liquid with a thick rim, folding at the midrib; filled ejecta of varied size; the kept bead with a body; (2) water transport and wet tracks; the margin glint aliases into a staircase at f115/f117; (3) recoil, coalescence without a second highlight (f132), a smooth neck; (4) drops darker than the bright moon behind them (f114: 40–70 inside vs 100–120 behind) — they refract a moonless sky; (5) the moon competing with the drop. Also: the edge drop's glint pops in as a hard 3x3 block at f177; the merge wobble stepped ~20 % between frames; the light line in physics.txt contradicted itself; "breaks away" mislabelled.
+| 23 (A) | 2026-11-29 | 5.1 | 6 | 4 | 4 | 6 | 5 | 6 | 4 | 6 |
+| 23 (B) | 2026-11-29 | 5.1 | 6 | 4 | 4 | 6 | 6 | 6 | 4 | 6 |
+
+Round 23 two-review mean **5.1** (round 22: 5.0): kept.
+Shared top fixes still open: (1) beads on the face as lenses (rim, caustic, inverted moon) with wet tracks, and the margin film running into the drop; (2) the oblique impact as a downslope tongue with a thick rim, ejecta that persist on arcs, the kept bead moving off downslope; (3) rain that reads as rain without boiling (sparser, brighter, polygonal at f/22, also over the dark left third); (4) the drop's interior image (a flat band), the remnant's recoil, floating highlights at the neck (f132–f133); (5) the moon a stop down with its seas and silvered cloud edges. Also: the margin glint twinkles (f172→f173); the in-plane swing looks faster and smaller than physics.txt states.
+
+## Close (2026-11-29)
+
+Stopped after round 23 at the owner's request, below the 8 target. Two-review means by round: 1: 3.5, 2: 3.6, 3: 4.2, 4: 4.85, 5: 4.4, 6: 4.6, 7: 5.1, 8: 4.8, 9: 4.9, 10: 4.45, 11: 4.45, 12: 4.55, 13: 4.75, 14: 4.7, 15: 4.7, 16: 5.1, 17: 4.75, 18: 5.05, 19: 4.975, 20: 5.025, 21: 5.25, 22: 5.0, 23: 5.1 (rounds 1–7 single reviews except round 4). The kept version is round 23. A 16 s half-resolution preview was rendered for the owner (output/nuh/preview/nuh_preview_rain2.mp4); the full film is not rendered.
