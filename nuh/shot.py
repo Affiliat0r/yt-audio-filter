@@ -945,7 +945,7 @@ class Canvas:
         return rgb, a
 
 
-def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None, blur=None):
+def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None, blur=None, clip_a=None):
     """Ray-trace an ellipsoid of water (semi-axes `axes` along the columns of frame_R): in at the
     near surface, out at the far one. leaf_plane=(p, n): a drop sitting on the leaf, cut by it;
     rays inside that reach the leaf see the leaf. blur: centres over the shutter."""
@@ -972,7 +972,10 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
         rgb_j, a_j = _trace_ellipsoid(cam, E, X0 + jx / cv.SS, Y0 + jy / cv.SS, centres, axes, frame_R, leaf_img, leaf_plane)
         out_rgb = out_rgb + rgb_j * a_j[..., None]
         out_a = out_a + a_j
-    cv.put(sl, out_rgb / np.maximum(out_a, 1e-6)[..., None], out_a / len(jit))
+    cov = out_a / len(jit)
+    if clip_a is not None:  # water lying on the leaf ends where the leaf does
+        cov = cov * remap_pts(np.repeat(clip_a[..., None], 3, -1), X0.ravel() - 0.5, Y0.ravel() - 0.5)[:, 0].reshape(X0.shape)
+    cv.put(sl, out_rgb / np.maximum(out_a, 1e-6)[..., None], cov)
     for c in centres:
         moon_glint(cv, cam, c, axes, frame_R, leaf_plane, 1.0 / len(centres))
 
@@ -1265,7 +1268,7 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
             on = on | opening(Q)
         return Q, n2, on, Q
 
-    col = surface_colour(Dh, n_in, exit_fn, E, cam, leaf_img)
+    col = surface_colour(Dh, n_in, exit_fn, E, cam, leaf_img if inner is None else inner[0])
     vis = np.ones(len(Dh), np.float32)
     if inner is not None:
         # the blade and the water occlude each other by depth: where the blade lies in front of the
@@ -1276,7 +1279,7 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
         al = remap_pts(np.repeat(a_l[..., None], 3, -1).astype(np.float32), xi, yi)[:, 0]
         dl = remap_pts(np.repeat(d_l[..., None], 3, -1).astype(np.float32), xi, yi)[:, 0]
         depth = cam.o[2] - P[:, 2]
-        behind = (depth > dl + 0.0001) & (al > 1e-3)
+        behind = (depth > dl + 0.0004) & (al > 1e-3)  # (the sheath lies within ~0.1 mm of the blade: a tighter margin flipped it behind on a small change of shape)
         if behind.any():
             # the blade over the water, composited here (leaf over water): drawn as water over a leaf
             # already weighted by its edge's coverage, the edge was counted twice and left a dark
@@ -1456,9 +1459,6 @@ class Water:
                 continue
             if v < -0.8:
                 continue
-            # none where an impact's sheet will run (it would sweep them up, and they would stay)
-            if any(np.linalg.norm(pl - S.local(*map(np.array, b["path"][0]))) < 0.009 for b in mech["strikes"] if not b["margin"]):
-                continue
             self.resting.append((u, v, vol))
         us = np.linspace(*RIVULET_U, 600)
         P = S.local(us, np.full_like(us, RIVULET_V))
@@ -1504,10 +1504,8 @@ class Water:
             down /= np.linalg.norm(down)
             side = np.cross(n, down)
             drops = []
-            # an oblique hit (65 degrees off the normal) throws its sheet forward and breaks it at the
-            # front: the fingers, and the droplets they throw, fan downslope (Bird et al. 2009)
-            phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2.6 - 1.3
-            w = 1 + 0.8 * np.cos(phis)
+            phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2 * math.pi
+            w = 1 + 0.8 * np.cos(phis)  # more downhill: the drop arrived moving that way
             vols = out_v * w / w.sum()
             vols = vols * np.exp(rng.normal(0, 0.5, nf))  # fingers break unevenly
             vols = vols * (out_v / vols.sum()) if out_v > 0 else vols * 0
@@ -1521,8 +1519,7 @@ class Water:
                 dirn = math.cos(el) * radial + math.sin(el) * n
                 tau0 = rng.uniform(1.0, 2.0) * t_max
                 p0 = p + radial * b["r"] * beta * 1.05 + n * b["r"] * 0.8
-                # and they keep part of the drop's along-leaf speed (v sin(inc))
-                drops.append((tau0, p0, U * dirn + down * b["speed"] * math.sin(inc) * 0.35, rr))
+                drops.append((tau0, p0, U * dirn, rr))
             self.splash.append(dict(b=b, beta=beta, t_max=t_max, drops=drops, nf=nf, phis=phis, down=down, side=side, We=We, elong=elong,
                                     crown=(1 - b["keep"]) / 0.4))
 
@@ -1614,10 +1611,9 @@ class Water:
                 Rs = max(Rs, 0.3 * b["r"])
                 el = min(sp["elong"], 1.8)
                 el = 1 + (el - 1) * min(1.0, Rs / (b["r"] * sp["beta"]))  # the puddle rounds up as it recedes
-                # the drop lands at the sheet's upslope end: the sheet runs out ahead of it
-                cen = p + down * Rs * (el - 0.55)
+                cen = p + down * Rs * (el - 1) * 0.9
                 h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00004), Rs)
-                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
+                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n), clip_a=leaf_a)
                 # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We)
                 # (Taylor-Culick): one continuous rolled edge, drawn as a single strip of water
                 rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00006, 0.00016))
@@ -1727,7 +1723,6 @@ class Water:
                 y_n = cb[1] + 0.85 * rbulb  # the neck: just above the bulb, where it pinches first
                 r_here = max(math.sqrt(max(rbulb**2 - (0.85 * rbulb) ** 2, 0)), r_c0 + (r_att - r_c0) * (y_n - y_c0) / max(y_att - y_c0, 1e-6))
                 pinch = 1 - min(1.0, neck_radius(tau_b, 1.0) / r_here)
-                waist = 0.4 * float(smoothstep(0.0, 0.7 * T_n, tau))  # the bulb first sinks, then draws in a waist
 
                 def f(Q):
                     y = Q[..., 1]
@@ -1736,7 +1731,7 @@ class Water:
                     # the shoulder from the bulb up to the sheath, drawn in at its middle: a pendant past
                     # critical has a waist under the attachment, over the bulb (straight, it drew a cylinder)
                     tt = np.clip((y - y_c0) / max(y_att - y_c0, 1e-6), 0, 1)
-                    cone = r_c0 + (r_att - r_c0) * tt - waist * r_c0 * np.sin(math.pi * tt) ** 1.5
+                    cone = r_c0 + (r_att - r_c0) * tt - 0.4 * r_c0 * np.sin(math.pi * tt) ** 1.5
                     cone = np.where(y >= y_c0, cone, 0.0)
                     r = np.maximum(sph, cone) * (1 - pinch * np.exp(-(((y - y_n) / 0.0005) ** 2)))
                     fr = rad - r
@@ -1780,9 +1775,14 @@ class Water:
                 # (the drop held on the tip rings lower than a free one: its lowest attached mode,
                 # ~30 Hz for this volume, three frames a cycle here; a free drop's 83 Hz would alias)
                 f2 = 30.0
-                a = 0.3 * math.exp(-since / 0.05) * math.cos(2 * math.pi * f2 * since)
+                # it starts stretched (the bulb was pulling it), springs up and rings; pressed against
+                # the blade it can squat only a little (a deep squash about the tip lifted it behind the
+                # blade, where it vanished for a frame)
+                a = -0.2 * math.exp(-since / 0.06) * math.cos(2 * math.pi * f2 * since)
+                a = min(a, 0.0)  # (even a 6 % squat lost its inverted world and highlight for a frame)
                 sx, sy = sx * (1 + a / 2), sy * (1 - a)
-                off = off + np.array([0, 0.0005 * math.exp(-since / 0.03) * math.cos(2 * math.pi * f2 * since * 0.5), 0])
+                # (no lift of the whole drop: it stays pinned on the tip, the recoil is its shape;
+                # lifted, it rode up into the blade and vanished behind it for a frame)
             k = self.tip.pick(vol)
             low = self.tip.lowest(k, off)
             r_eq = (3 * vol / (4 * math.pi)) ** (1 / 3)
@@ -1929,7 +1929,13 @@ class Shot:
         lrgb, la, ld = self.leaf.shade(t)
         leaf_img = lrgb / np.maximum(la, 1e-6)[..., None]
         cv = Canvas(cam)
-        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32), ld.astype(np.float32), leaf_img.astype(np.float32))
+        # the leaf's colour carried a little past its outline: the blade inside the hanging drop is
+        # the leaf, wherever its slab lands (it reached past the rendered tip as the leaf swung, and
+        # those rays took the background: a see-through ghost of a drop on some frames)
+        k_ = int(31 * cam.s) | 1
+        fill = cv2.blur(lrgb, (k_, k_)) / np.maximum(cv2.blur(la, (k_, k_)), 1e-4)[..., None]
+        leaf_fill = np.where(la[..., None] > 0.5, leaf_img, fill).astype(np.float32)
+        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32), ld.astype(np.float32), leaf_fill)
         wrgb, wa = cv.down()
         rgb = lrgb * (1 - wa[..., None]) + wrgb
         a = la * (1 - wa) + wa
