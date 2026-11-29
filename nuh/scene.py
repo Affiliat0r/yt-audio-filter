@@ -17,9 +17,10 @@ from .paint import fbm_tex, smooth
 # ---------------------------------------------------------------- lens
 FOCAL_MM = 100.0
 SENSOR_MM = 36.0
-FOCUS = 0.333
+FOCUS = 0.433  # m to the leaf: magnification 0.3, a 120 mm wide field at the leaf (16 px/mm)
 CAM_Z = FOCUS
-HFOV_T = (SENSOR_MM / 2) / FOCAL_MM  # tan(half horizontal fov)
+IMAGE_D = 1 / (1 / (FOCAL_MM / 1000) - 1 / FOCUS)  # the lens racked out to focus that close (thin lens)
+HFOV_T = (SENSOR_MM / 2000) / IMAGE_D  # tan(half horizontal fov) at that focus
 VFOV_T = HFOV_T * 1080 / 1920
 
 # ---------------------------------------------------------------- leaf
@@ -136,7 +137,23 @@ BLADE_HALF = 0.0002  # m: half the blade's thickness with its meniscus, the loop
 MERGE_U = TIP_U - 0.012  # a bead joins the drop when it reaches the wetted sheath, 1 mm above it
 NECK_S = 0.03  # past critical, the drop stretches and necks for this long (s) before it snaps
 NECK_A = 0.5 * 9.81  # how fast the bulb pulls away while it necks (m/s^2)
-RAIN_V = 6.8  # a raindrop's terminal speed, m/s
+def terminal_velocity(d):
+    """A raindrop's terminal speed (m/s) for its diameter d (m): Gunn & Kinzer's measurements, as
+    fitted by Atlas et al. (1973)."""
+    return 9.65 - 10.3 * math.exp(-600.0 * d)
+
+
+def splash_keep(d, v):
+    """The share of an impacting drop left on the leaf. It splashes past Mundo's threshold
+    K = We^1/2 Re^1/4 > 57.7, losing more the further past it is (up to 40 %)."""
+    we = 1000.0 * v * v * d / 0.072
+    re = 1000.0 * v * d / 1.0e-3
+    k = math.sqrt(we) * re**0.25
+    return 1.0 if k < 57.7 else 1.0 - 0.4 * min(1.0, (k - 57.7) / 250.0)
+
+
+RAIN_D = 0.0018  # the rain's typical drop diameter (m) at 20 mm/h
+RAIN_V = terminal_velocity(RAIN_D)  # the background rain's speed
 # How hard it rains is not set by hand: it is what puts RAIN_HITS raindrops a loop on the
 # leaf's catchment (its area seen from above), mechanics()["rain_rate"].
 # The rain is its own render layer, far behind the leaf only: a drop within a metre of the lens
@@ -144,7 +161,7 @@ RAIN_V = 6.8  # a raindrop's terminal speed, m/s
 # glints, which change shape every frame), cool white, and the develop sets how strong it reads.
 RAIN_NEAR, RAIN_FAR = 2.5, 6.0  # metres behind the leaf
 RAIN_BASE = 0.3  # a drop's glow away from the moon, against its glow in line with it
-SPLASH_KEEP = 0.6  # share of it left on the leaf as a bead
+SPLASH_KEEP = 0.6  # share left on the leaf by a raindrop that splashes hard (splash_keep sets each)
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
 LEAF_FREQ = 1.8  # Hz, the leaf swinging on its stalk
 LEAF_ZETA = 0.06
@@ -156,13 +173,13 @@ LEAF_ZETA = 0.06
 # the one marked snap takes the hanging drop past what surface tension can hold.
 CANOPY_V = math.sqrt(2 * 9.81 * 0.4)
 STRIKES = [
-    dict(frame=10, uv=(0.84, 0.22), r=0.00085, v=RAIN_V),
-    dict(frame=40, uv=(0.82, 0.30), r=0.00105, v=CANOPY_V, canopy=True),
-    dict(frame=120, uv=(0.90, 0.30), r=0.0010, v=RAIN_V, snap=True),
-    dict(frame=165, uv=(0.93, 0.10), r=0.0010, v=CANOPY_V, canopy=True),
-    # drops forming on the lower edge, fed by the rivulet that runs down it: each hangs off the
-    # margin and swells for `grow` frames, then breaks away (frame) and runs down the edge to the tip
-    dict(frame=18, uv=(0.72, -0.95), r=0.0007, v=0.0, margin=True, grow=150),
+    dict(frame=10, uv=(0.84, 0.22), r=0.00085, v=terminal_velocity(0.0017)),
+    # a drip off a smaller leaf above (its drip tip sheds less than this one's 14 mm3)
+    dict(frame=40, uv=(0.82, 0.30), r=0.0013, v=CANOPY_V, canopy=True),
+    dict(frame=120, uv=(0.90, 0.30), r=0.0010, v=terminal_velocity(0.0020), snap=True),
+    # a drop forming on the lower edge, fed by the rivulet that runs down it: it hangs off the
+    # margin and swells for `grow` frames, until its weight along the edge beats what pins it and
+    # it slides (frame) down the edge to the tip. Too small to fall off on its own (Bond 0.07).
     dict(frame=130, uv=(0.86, -0.95), r=0.00065, v=0.0, margin=True, grow=120),
 ]
 RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy") and not sk.get("margin"))
@@ -331,10 +348,11 @@ def mechanics(verbose=False):
         v_rain = 4 / 3 * math.pi * sk["r"] ** 3
         margin = sk.get("margin", False)
         t_imp = (sk["frame"] + (0.0 if margin else 0.8)) / FPSP
-        b = strike_slide(sk["uv"], (1.0 if margin else SPLASH_KEEP) * v_rain, 8101 + i, wet=margin)
+        keep = 1.0 if margin else splash_keep(2 * sk["r"], sk["v"])
+        b = strike_slide(sk["uv"], keep * v_rain, 8101 + i, wet=margin)
         p, n, _, _ = frame_at(*sk["uv"])
         b.update(t_imp=t_imp, t_merge=t_imp + float(b["ts"][-1]), v_rain=v_rain, r=sk["r"], p_imp=p, n_imp=n, frame=sk["frame"],
-                 speed=sk["v"], canopy=sk.get("canopy", False), snap=sk.get("snap", False), margin=margin,
+                 speed=sk["v"], canopy=sk.get("canopy", False), snap=sk.get("snap", False), margin=margin, keep=keep,
                  grow=sk.get("grow", 0) / FPSP)
         assert b["t_merge"] < LOOP_P, f"strike {i}: its bead must merge inside the loop"
         strikes.append(b)
@@ -342,7 +360,9 @@ def mechanics(verbose=False):
     t_c = last["t_merge"]  # the hanging drop passes critical
     # it snaps about NECK_S later; the instant is put where the shutter is closed (the next 0.6 of a
     # frame), so no exposure straddles it
-    t_b = (math.floor((t_c + NECK_S) * FPSP) + 0.6) / FPSP
+    # the instant is put 0.1 of a frame after an exposure (the shutter is open 0.025 of it): the last
+    # frame before it catches the thread a millisecond from breaking, as thin as it gets
+    t_b = (math.floor((t_c + NECK_S) * FPSP) + 0.1) / FPSP
     fam = W.pendant_family(tip_rc())
     from . import tipdrop
 
@@ -428,16 +448,19 @@ def mechanics(verbose=False):
         tipdisp = np.abs(th) * np.linalg.norm(tip - H)
         for i, b in enumerate(strikes):
             inc = math.degrees(math.acos(abs(b["n_imp"] @ DOWN)))
-            print(f"{'margin drop' if b['margin'] else 'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal; "
-                  f"bead {b['v'] * 1e9:.2f} mm3 runs {b['L'] * 1e3:.1f} mm, merges at {b['t_merge']:.2f} s (screen {b['t_merge'] * SLOW:.1f} s)")
+            what = (f"edge drop {i}: {b['v_rain'] * 1e9:.1f} mm3, formed on the margin over {b['grow'] * SLOW:.1f} s, slides at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s); " if b["margin"] else
+                    f"{'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal, keeps {b['keep'] * 100:.0f} %; ")
+            print(what + f"bead {b['v'] * 1e9:.2f} mm3 runs {b['L'] * 1e3:.1f} mm, merges at {b['t_merge']:.2f} s (screen {b['t_merge'] * SLOW:.1f} s)")
         print(f"hanging drop: critical {v_crit * 1e9:.2f} mm3, taken to {v_total * 1e9:.2f}; necks {(t_b - t_c) * 1e3:.0f} ms and snaps at {t_b:.2f} s (screen {t_b * SLOW:.1f} s); "
               f"falls {v_fall * 1e9:.2f}, stays {v_rest * 1e9:.2f}; runoff {q * 1e9:.2f} mm3/s")
         print(f"rain: {RAIN_HITS} raindrops a loop on the leaf's {catch * 1e4:.1f} cm2 seen from above: {rain_rate:.0f} drops/m2/s, "
               f"{rain_rate * rain_drop * 3.6e6:.1f} mm/h; the leaf sheds {v_fall * 1e9:.1f} mm3 every {LOOP_S} s on screen")
         print(f"leaf: inertia {inertia:.3g} kg m2, stiffness {k:.3g} N m/rad, mass {dm.sum() * 1e3:.2f} g")
         print(f"swing: max {math.degrees(np.abs(th).max()):.2f} deg, tip moves up to {tipdisp.max() * 1e3:.2f} mm; loop end {math.degrees(th[-1]):.3f} vs start {math.degrees(th[0]):.3f}")
-        for lab, t0 in [(f"strike {i}", b["t_imp"]) for i, b in enumerate(strikes)] + [("snap", t_b)]:
-            w = (fine >= t0) & (fine < t0 + 0.6)
+        evs = sorted([(b["t_imp"], f"{'edge drop slides' if b['margin'] else 'strike'} {i}") for i, b in enumerate(strikes)] + [(t_b, "snap")])
+        for j, (t0, lab) in enumerate(evs):
+            t1 = evs[j + 1][0] if j + 1 < len(evs) else LOOP_P
+            w = (fine >= t0) & (fine < min(t1, t0 + 0.6))  # up to the next event, so each is its own
             print(f"  after {lab}: tip swings {np.ptp(th[w]) * np.linalg.norm(tip - H) * 1e3:.2f} mm peak to peak")
     return mech
 

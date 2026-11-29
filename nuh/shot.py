@@ -756,7 +756,7 @@ def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None):
         # light (as bright as the Cycles stills show it); toward the rim the ray meets the leaf at a
         # glancing angle far from where it entered, and sees it darker
         glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1) if leaf_plane is not None else np.full(int(on_leaf.sum()), 0.85)
-        tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * (1.7 * glance**1.5)[..., None]
+        tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * (1.0 + 0.6 * glance)[..., None]
     return F * refl + (1 - F) * tr
 
 
@@ -972,7 +972,7 @@ BULGE_C = 0.03  # m/s down the edge
 # ---------------------------------------------------------------- bodies of water as implicit surfaces
 
 
-def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, solid=None):
+def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, solid=None, skin=None):
     """Ray-trace a body of water given as a signed distance-like function f(Q) (m; < 0 inside):
     in at the near surface, refracted, out at the far one. opening(Q): where the water meets the
     leaf from inside (the loop round the tip), rays leaving there see the leaf."""
@@ -1012,7 +1012,15 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
         ins = f(O + Dh * mid[:, None]) < 0
         hi, lo = np.where(ins, mid, hi), np.where(ins, lo, mid)
     P = O + Dh * hi[:, None]
-    eps = 1e-6
+    if skin is not None:  # entry points on the patch that only closes the loop are not water's surface
+        keep_ = ~skin(P)
+        if not keep_.any():
+            return
+        P, Dh, lo, hi = P[keep_], Dh[keep_], lo[keep_], hi[keep_]
+        hit_idx = np.flatnonzero(hit)[keep_]
+        hit = np.zeros_like(hit)
+        hit[hit_idx] = True
+    eps = 2e-5
 
     def normal(Q):
         g = np.stack([f(Q + e) - f(Q - e) for e in np.eye(3) * eps], -1)
@@ -1100,12 +1108,17 @@ class TipDrop:
 
     def body(self, k, offset, scale=(1.0, 1.0)):
         """(f, centre, bound radius, opening) for shape k moved by offset (m), scaled about its centre."""
-        from scipy.ndimage import map_coordinates
+        from scipy.ndimage import binary_dilation, map_coordinates, spline_filter
 
         c = self.c[k] + offset
         A = self.axis[k]
-        rg = np.concatenate([self.r[k][:, -2:], self.r[k], self.r[k][:, :2]], 1)
-        og = np.concatenate([self.op[k][:, -2:], self.op[k], self.op[k][:, :2]], 1).astype(np.float32)
+        P_ = 4  # periodic padding in phi, wide enough for cubic splines
+        rg = np.concatenate([self.r[k][:, -P_:], self.r[k], self.r[k][:, :P_]], 1)
+        rg = spline_filter(rg, order=3, mode="nearest")  # smooth surface, smooth normals: no facets in the refraction
+        # where the surface only closes the loop: no water surface there (widened, the patch's
+        # edge cells are part of it)
+        op = binary_dilation(self.op[k], iterations=3)
+        og = np.concatenate([op[:, -P_:], op, op[:, :P_]], 1).astype(np.float32)
         sx, sy = scale
         inv = np.array([1 / sx, 1 / sy, 1 / sx])
         nth, nph = self.nth, self.nph
@@ -1117,12 +1130,12 @@ class TipDrop:
             th = np.arccos(np.clip(l[..., 2] / dist, -1, 1))
             ph = np.arctan2(l[..., 1], l[..., 0]) % (2 * math.pi)
             ci = th / math.pi * nth - 0.5
-            cj = ph / (2 * math.pi) * nph + 2
+            cj = ph / (2 * math.pi) * nph + P_
             return dist, np.stack([ci.ravel(), cj.ravel()])
 
         def f(Q):
             dist, cc = coords(Q)
-            r = map_coordinates(rg, cc, order=1, mode="nearest").reshape(dist.shape)
+            r = map_coordinates(rg, cc, order=3, mode="nearest", prefilter=False).reshape(dist.shape)
             return dist - r
 
         P0 = self.rest_hang + offset
@@ -1141,6 +1154,12 @@ class TipDrop:
             return (sa > -0.0001) & (sa < tl_) & (np.abs(q @ e_w) < w_) & (np.abs(q @ e_n) < 0.00013)
 
         self.last_solid = solid
+
+        def skin(Q):
+            _, cc = coords(Q)
+            return map_coordinates(og, cc, order=0, mode="nearest").reshape(Q.shape[:-1]) > 0.5
+
+        self.last_skin = skin
 
         rb = float(self.r[k].max()) * max(sx, sy) * 1.05
         return f, c, rb, opening
@@ -1247,7 +1266,9 @@ class Water:
             # the crown's rim breaks into fingers (Rayleigh-Plateau on the rim): ~0.4 sqrt(We) of them,
             # each throwing one droplet; together they carry what does not stay
             nf = max(int(round(0.4 * math.sqrt(We))), 5)
-            out_v = (1 - S.SPLASH_KEEP) * b["v_rain"]
+            out_v = (1 - b["keep"]) * b["v_rain"]
+            inc = math.acos(min(abs(float(b["n_imp"] @ S.DOWN)), 1.0))
+            elong = 1 + math.sin(inc) ** 2  # an oblique drop spreads mostly downstream: ~2:1 at 65 degrees
             n, p = b["n_imp"], b["p_imp"]
             down = S.DOWN - S.DOWN.dot(n) * n
             down /= np.linalg.norm(down)
@@ -1256,16 +1277,19 @@ class Water:
             phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2 * math.pi
             w = 1 + 0.8 * np.cos(phis)  # more downhill: the drop arrived moving that way
             vols = out_v * w / w.sum()
+            vols = vols * np.exp(rng.normal(0, 0.5, nf))  # fingers break unevenly
+            vols *= out_v / vols.sum()
             for phi, vv in zip(phis, vols):
                 rr = (3 * vv / (4 * math.pi)) ** (1 / 3)
-                el = math.radians(rng.uniform(25, 50))
-                U = b["speed"] * rng.uniform(0.2, 0.45) * (1 + 0.3 * math.cos(phi))
+                el = math.radians(rng.uniform(15, 45))
+                U = b["speed"] * rng.uniform(0.15, 0.65) * (1 + 0.3 * math.cos(phi))  # 1-4 m/s
                 radial = math.cos(phi) * down + math.sin(phi) * side
                 dirn = math.cos(el) * radial + math.sin(el) * n
                 tau0 = rng.uniform(1.0, 2.0) * t_max
                 p0 = p + radial * b["r"] * beta * 1.05 + n * b["r"] * 0.8
                 drops.append((tau0, p0, U * dirn, rr))
-            self.splash.append(dict(b=b, beta=beta, t_max=t_max, drops=drops, nf=nf, phis=phis, down=down, side=side, We=We))
+            self.splash.append(dict(b=b, beta=beta, t_max=t_max, drops=drops, nf=nf, phis=phis, down=down, side=side, We=We, elong=elong,
+                                    crown=(1 - b["keep"]) / 0.4))
 
     def _thread(self, xi, tau_b):
         """Thread radius along it, xi 0 at the top (what stays) to 1 at the bulb."""
@@ -1331,19 +1355,35 @@ class Water:
             u0, v0 = b["path"][0]
             rb = W.cap_radius(b["v"], S.THETA)
             t_rec = 0.008
-            if tau < t_rec:  # the sheet spreading over the leaf, then pulling back into the bead
+            if tau < t_rec:
+                # the sheet spreading over the leaf, stretched downstream by the drop's slant, its rim
+                # thick and bright, fingering on the downstream side; then pulling back into the bead
                 Rs = b["r"] * sp["beta"] * math.sqrt(min(tau, sp["t_max"]) / sp["t_max"])
                 if tau > sp["t_max"]:
                     Rs = rb + (b["r"] * sp["beta"] - rb) * (1 - (tau - sp["t_max"]) / (t_rec - sp["t_max"])) ** 2
                 Rs = max(Rs, 0.3 * b["r"])
-                cap(u0, v0, (Rs * 1.2, Rs, min(max(1.4 * b["v"] / (math.pi * Rs * Rs), 0.00005), Rs)), shift=0.2 * Rs)
+                el = sp["elong"]
+                cen = p + down * Rs * (el - 1) * 0.6
+                h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00003), Rs)
+                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
+                # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We) (Taylor-Culick rim)
+                rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00005, 0.00016))
+                for k in range(48):
+                    a_ = 2 * math.pi * k / 48
+                    q = cen + down * math.cos(a_) * Rs * el + side * math.sin(a_) * Rs
+                    ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (rim_r * 1.6, rim_r * 1.6, rim_r), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
+                for phi in sp["phis"]:
+                    if math.cos(phi) > 0.2:  # fingers, downstream
+                        radial = math.cos(phi) * down + math.sin(phi) * side
+                        q = cen + down * math.cos(phi) * Rs * el + side * math.sin(phi) * Rs + radial * rim_r * 2
+                        ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
             t_crown = 8 * sp["t_max"]
-            if 0.3 * sp["t_max"] < tau < t_crown:
+            if 0.3 * sp["t_max"] < tau < t_crown and sp["crown"] > 0.2:
                 # the crown: the sheet's rim lifts off the leaf as a thin wall leaning out, rising then
                 # breaking up from its top, which beads into the fingers that throw the droplets
                 g = (tau - 0.3 * sp["t_max"]) / (t_crown - 0.3 * sp["t_max"])
                 Rc = b["r"] * sp["beta"] * (0.85 + 0.25 * g)
-                Hc = b["r"] * 1.6 * math.sin(math.pi * min(g / 0.6, 1) * 0.5) * (1 - max(g - 0.6, 0) / 0.4 * 0.7)
+                Hc = sp["crown"] * b["r"] * 1.6 * math.sin(math.pi * min(g / 0.6, 1) * 0.5) * (1 - max(g - 0.6, 0) / 0.4 * 0.7)
                 lean = math.radians(35)
                 M = 72
                 for k in range(M):
@@ -1379,7 +1419,12 @@ class Water:
                     P, n, down, side = self.surf(*b["path"][0], R)
                     pendant(cv, cam, E, P, self._interp(vol, self.m_vols, self.m_profiles), leaf_img)
             s_ = m["bead_s"](b, tl)
-            if s_ is not None and not (not b["margin"] and (tl - b["t_imp"]) % S.LOOP_P < 0.008):
+            if s_ is not None and b["margin"]:  # still hanging off the edge as it slides down it
+                k = min(int(np.searchsorted(b["s_at"], s_)), len(b["path"]) - 1)
+                P, n, down, side = self.surf(*b["path"][k], R)
+                pendant(cv, cam, E, P, self._interp(b["v"], self.m_vols, self.m_profiles), leaf_img)
+                continue
+            if s_ is not None and not ((tl - b["t_imp"]) % S.LOOP_P < 0.008):
                 k = min(int(np.searchsorted(b["s_at"], s_)), len(b["path"]) - 1)
                 u, v = b["path"][k]
                 spd = float(np.interp(tl - b["t_imp"] + 0.02, b["ts"], b["ss"]) - np.interp(tl - b["t_imp"], b["ts"], b["ss"])) / 0.02
@@ -1412,7 +1457,7 @@ class Water:
 
             centre = (c_top + cb) / 2
             rbound = np.linalg.norm(c_top - cb) / 2 + max(rb_top, rbulb) + 0.0005
-            implicit(cv, cam, E, f, centre, rbound, leaf_img, opening, inner, self.tip.last_solid)
+            implicit(cv, cam, E, f, centre, rbound, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin)
         else:
             since = (tl - tb) % S.LOOP_P
             vol = m["pendant_v"](tl)
@@ -1422,14 +1467,18 @@ class Water:
                 if sm < 0.1:
                     a = 0.6 * bb["v"] / vol * math.exp(-sm / 0.03) * math.cos(2 * math.pi * 45 * sm)
                     sx, sy = sx * (1 - a / 2), sy * (1 + a)
-            if since < 0.06:  # what stays snaps back up and rings
+            if since < 0.15:
+                # what stays is released from the bulb's weight: it springs up (the thread's water
+                # running back into it) and rings in its lowest mode at its own capillary frequency,
+                # damped by the contact line over a few cycles
                 r_rest = (3 * m["v_rest"] / (4 * math.pi)) ** (1 / 3)
                 f2 = math.sqrt(8 * W.GAMMA / (W.RHO * r_rest**3)) / (2 * math.pi)
-                a = 0.22 * math.exp(-since / 0.02) * math.cos(2 * math.pi * f2 * since)
+                a = 0.35 * math.exp(-since / 0.04) * math.cos(2 * math.pi * f2 * since)
                 sx, sy = sx * (1 + a / 2), sy * (1 - a)
+                off = off + np.array([0, 0.0004 * math.exp(-since / 0.025) * math.cos(2 * math.pi * f2 * since * 0.5), 0])
             k = self.tip.pick(vol)
             f_, c_, rb_, opening = self.tip.body(k, off, (sx, sy))
-            implicit(cv, cam, E, f_, c_, rb_, leaf_img, opening, inner, self.tip.last_solid)
+            implicit(cv, cam, E, f_, c_, rb_, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin)
         # the drop that fell, and the satellite from its thread
         since = (tl - tb) % S.LOOP_P
         if since < 16 / S.FPSP:
@@ -1439,7 +1488,9 @@ class Water:
             v0 = v_tip + S.DOWN * self.bulb_v
             cs = [p0 + v0 * tt + 0.5 * tt * tt * W.G * S.DOWN for tt in ((ts_ - tb) % S.LOOP_P for ts_ in shutter) if tt < 16 / S.FPSP]
             rf = self.r_bulb
-            e = 0.25 * math.exp(-since * 30) * math.cos(2 * math.pi * math.sqrt(8 * W.GAMMA / (W.RHO * rf**3)) / (2 * math.pi) * since)
+            # it leaves stretched (prolate, the thread's pull) and rings between prolate and oblate at its
+            # lowest mode's frequency; air and viscosity barely damp it over these frames
+            e = 0.3 * math.exp(-since / 0.06) * math.cos(2 * math.pi * math.sqrt(8 * W.GAMMA / (W.RHO * rf**3)) / (2 * math.pi) * since)
             if cs:
                 ellipsoid(cv, cam, E, cs[0], (rf / math.sqrt(1 + e), rf * (1 + e), rf / math.sqrt(1 + e)), np.eye(3), blur=cs)
             s0 = self.sat0 + hb
@@ -1463,8 +1514,7 @@ def rain_layer(cam, mech, t):
     img = np.zeros((h, w), np.float32)
     o = cam.o
     near, far = S.CAM_Z + S.RAIN_NEAR, S.CAM_Z + S.RAIN_FAR
-    k = 8
-    Ly = S.RAIN_V * S.LOOP_P / k  # the column repeats every Ly: one loop is k falls through it
+    Ly = S.RAIN_V * S.LOOP_P  # the column repeats once a loop, so the rain loops and nothing repeats inside it
     rng = np.random.default_rng(1009)
     zs_edges = np.linspace(near, far, 12)
     for z0, z1 in zip(zs_edges[:-1], zs_edges[1:]):
@@ -1575,6 +1625,9 @@ class Shot:
         dep = np.where(wa > 0.01, np.where(la > 0.01, ld, cam.focus), ld)
         rgb, a = depth_of_field(rgb, a, dep, cam)
         img = img * (1 - a[..., None]) + rgb
+        # diffraction at f/22: the Airy core is ~1.6 px across on this sensor, so no highlight is a
+        # single crisp pixel
+        img = cv2.GaussianBlur(img, (0, 0), 0.55 * cam.s)
         return img.astype(np.float32)
 
 

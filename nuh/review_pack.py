@@ -13,13 +13,15 @@ cropped where the detail is and labelled with frame, time and event:
   impact_N.jpg        a raindrop's and a canopy drip's impact at 1:1, landing and splashing
   rivulet.jpg         the lower edge, where the rivulet runs, at two moments
   edge_drop_N.jpg     a drop forming on the edge, growing and breaking away
-  seam.jpg            the last frame and the first (the loop's join)
+  seam.jpg            the last two frames and the first two (the loop's join)
+  merges.jpg          each bead joining the hanging drop, and the frame after
   physics.txt         the mechanics' numbers and the event timeline, in frames
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import contextlib
 import io
 import shutil
@@ -75,12 +77,12 @@ def main(argv):
         mech = S.mechanics(verbose=True)
     t_start = time.time()
     L = S.LOOP_FRAMES
-    f = lambda t: int(round(t * S.FPSP)) % L
+    f = lambda t: int(math.ceil(t * S.FPSP - 1e-9)) % L  # the first frame that shows it
     all_impacts = [(i, b) for i, b in enumerate(mech["strikes"]) if not b["margin"]]
     all_edges = [(i, b) for i, b in enumerate(mech["strikes"]) if b["margin"]]
     # the stills show one of each kind (a raindrop, a canopy drip, an edge drop): ~25 frames, ~4 min
     impacts = [next(x for x in all_impacts if not x[1]["canopy"]), next(x for x in all_impacts if x[1]["canopy"])]
-    edges = all_edges[:1]
+    edges = all_edges
     fb = int(np.floor(mech["t_b"] * S.FPSP))
     fc = int(np.floor(mech["t_c"] * S.FPSP))
     events = [(f(b["t_imp"]), f"{'canopy drip' if b['canopy'] else 'raindrop'} {i} lands") for i, b in all_impacts]
@@ -101,7 +103,8 @@ def main(argv):
     DROP = [-60, -30, -12, "c0", "c1", 0, 1, 2, 6]  # around the pinch-off fb ("cN": fc + N)
     drop_seq = [((fc + int(k[1:])) if isinstance(k, str) else (fb + k)) % L for k in DROP]
     IMP = (0, 1, 2, 4)  # the frame it lands in, then the splash
-    need = set([0, L - 1, 24, (fb + 2) % L]) | set(drop_seq)
+    merges = sorted({f(b["t_merge"]) for b in mech["strikes"]})
+    need = set([0, 1, L - 2, L - 1, 24, (fb + 2) % L]) | set(drop_seq) | set(merges) | {(x + 1) % L for x in merges}
     for _, b in impacts:
         fi = int(np.floor(b["t_imp"] * S.FPSP))
         need |= {(fi + k) % L for k in IMP}
@@ -154,8 +157,15 @@ def main(argv):
         tiles = [label(crop(rd(fi), x, y + 20, 220, 2), f"f{fi}") for fi in edge_fr[i]]
         cv2.imwrite(str(out / f"edge_drop_{i}.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # seam
-    tiles = [label(crop(rd(fi), hx, hy, 360), f"f{fi % L}") for fi in (L - 1, L)]
-    cv2.imwrite(str(out / "seam.jpg"), grid(tiles, 2), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    tiles = [label(crop(rd(fi), hx, hy, 360), f"f{fi % L}") for fi in (L - 2, L - 1, L, L + 1)]
+    cv2.imwrite(str(out / "seam.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    # each bead joining the drop: the frame it joins and the next (the drop should step up and wobble)
+    tiles = []
+    for fi in merges:
+        for k in (0, 1):
+            x, y = at(shot.water.hang((fi + k) / S.FPSP))
+            tiles.append(label(crop(rd(fi + k), x, y + 30, 200, 2), f"f{(fi + k) % L} bead joins" if k == 0 else f"f{(fi + k) % L}"))
+    cv2.imwrite(str(out / "merges.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # whole frames, and every rendered frame small, in time order
     tiles = [label(cv2.resize(rd(fi), (480, 270)), f"f{fi} {fi / 24:.2f}s") for fi in sorted(need)]
     cv2.imwrite(str(out / "time_sheet.jpg"), grid(tiles, 5), [cv2.IMWRITE_JPEG_QUALITY, 88])

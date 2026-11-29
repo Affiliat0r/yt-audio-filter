@@ -9,3 +9,12 @@ ambience 15, background rain 10, temporal 10.
 
 | Round | Date | Overall | Drop | Rivulets | Impact | Leaf | Optics | Ambience | Rain | Temporal |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-11-29 | **3.5** | 3 | 3 | 3 | 5 | 3 | 4 | 3 | 5 |
+
+### Round 1 — top fixes (critic)
+1. Pendant drop: sphere pasted over the tip with a flat pale triangle; neck goes ball → fat column (f139→f142); residual a static crescent, no recoil; falling drop a perfect sphere. Should be prolate, sheathing the tip, neck thinning to <0.2 mm thread by the last frame, residual jumping and ringing, falling drop ringing ±20 %.
+2. Water on the leaf: beads read as black holes or flat discs, no visible rivulet (glitter dots), no wet tracks, ghost half-disc at f22; 1.4 mm3 edge drops cannot detach (Bo 0.07) — they should slide; show merge wobble.
+3. Impacts: lamella a wireframe arc; ejecta all one speed, self-luminous white; inputs wrong — 1.7 and 2.0 mm drops both at 6.8 m/s (Gunn-Kinzer: 5.8, 6.5), canopy drips 4–5 mm3 though the tip itself sheds 14.
+4. Moon/optics: moon far larger than 100 mm gives, maria readable, not clipped; "+" single-pixel glints impossible at f/22; scale inconsistent with "33 cm, 100 mm" (drops 1.5x small). *(Moon size and seas kept by the owner's standing instruction.)*
+5. Background rain: repeats every 24 frames (bug); does not read as rain.
+Bugs: 24-frame background repeat; tip triangle; ghost half-disc; physics.txt event frame for "critical" off by one; per-strike swing windows overlap; pack missing edge_drop_5, seam frames, merge frames.
