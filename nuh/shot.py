@@ -58,9 +58,9 @@ SKY_A = np.array([0.0025, 0.0045, 0.012], np.float32)  # night sky away from the
 SKY_B = np.array([0.03, 0.045, 0.08], np.float32)  # toward it
 MOON_COL = np.array([0.78, 0.86, 1.0], np.float32)  # moonlight's colour
 GLINT_SIGMA = math.radians(0.6)  # a little wider than the moon (0.5 deg), so supersampled pixels catch it
-# the moon's glint in a drop. At its true radiance every small drop clips to a white square; this is
-# the brightest thing in the frame by a wide margin all the same, and keeps a drop's shape
-MOON_GLINT = 0.15 * S.MOONLIGHT / (2 * math.pi * GLINT_SIGMA**2)
+# the moon's glint in a drop: toned down from the true moon (which clips every drop to a white
+# sprite) to stay the brightest thing in a drop while keeping its fall-off
+MOON_GLINT = 0.3 * S.MOONLIGHT / (2 * math.pi * GLINT_SIGMA**2)
 # where the cloud pattern sits. This noise is not Blender's, so its own offset, found by search
 # (scratch: cloud_search): the moon's face clear but for the band across its lower part, light
 # cloud behind the hanging drop, the sky to the left part clouded.
@@ -692,7 +692,7 @@ class Leaf:
         front = smp(self.tex["front"])
         trans = smp(self.tex["trans"])
         wet = smp(self.wet_at(t))[:, 0]
-        front = front * (1 - 0.35 * wet)[:, None]
+        front = front * (1 - 0.45 * wet)[:, None]  # wet: darker, the film filling the surface's scatter
         hu, hv = smp(self.hu.astype(np.float32))[:, 0], smp(self.hv.astype(np.float32))[:, 0]
         gx = (uu * 511).astype(np.float32).reshape(-1, 1)
         gy = ((vv + 1) / 2 * 255).astype(np.float32).reshape(-1, 1)
@@ -720,16 +720,16 @@ class Leaf:
         cosv = np.clip(np.sum(n * view, 1), 0, 1)
         F = 0.04 + 0.96 * (1 - cosv) ** 5
         r = 2 * cosv[:, None] * n - view
-        spec = F[:, None] * sky(r) * (1 + 3 * wet)[:, None]
+        spec = F[:, None] * sky(r)
         # the moon in the wet cuticle (coat, roughness 0.13, GGX): only where the leaf turns toward
         # it, along the curled margin, which is where it glints
         hv_ = view + MD.astype(np.float32)
         hv_ /= np.linalg.norm(hv_, axis=1, keepdims=True)
-        wsm = (0.85 + 0.15 * wet)[:, None]  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
+        wsm = (0.7 + 0.3 * wet)[:, None]  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
         ns = n * (1 - wsm) + n_geo * wsm
         ns /= np.linalg.norm(ns, axis=1, keepdims=True)
         nh = np.clip(np.sum(ns * hv_, 1), 0, 1)
-        al = 0.2**2
+        al = 0.13**2
         Dg = al * al / (math.pi * (nh * nh * (al * al - 1) + 1) ** 2)
         nlp = np.clip(nl, 0, None)
         Fh = 0.04 + 0.96 * (1 - np.clip(np.sum(view * hv_, 1), 0, 1)) ** 5
@@ -843,7 +843,7 @@ class Canvas:
         return rgb, a
 
 
-def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None, blur=None, clip=None):
+def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None, blur=None):
     """Ray-trace an ellipsoid of water (semi-axes `axes` along the columns of frame_R): in at the
     near surface, out at the far one. leaf_plane=(p, n): a drop sitting on the leaf, cut by it;
     rays inside that reach the leaf see the leaf. blur: centres over the shutter."""
@@ -862,21 +862,7 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
     bx = cv.box(float((px.min() + px.max()) / 2), float((py.min() + py.max()) / 2), float(max(px.max() - px.min(), py.max() - py.min()) / 2 + pr + 2))
     if bx is None:
         return
-    sl, X0, Y0 = bx
-    # small drops: 2x2 more samples a pixel, so their glint is caught every frame and none is a square
-    jit = [(0.0, 0.0)] if pr * cv.SS > 24 else [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]
-    out_rgb, out_a = 0.0, 0.0
-    for jx, jy in jit:
-        rgb_j, a_j = _trace_ellipsoid(cam, E, X0 + jx / cv.SS, Y0 + jy / cv.SS, centres, axes, frame_R, leaf_img, leaf_plane)
-        out_rgb = out_rgb + rgb_j * a_j[..., None]
-        out_a = out_a + a_j
-    a = out_a / len(jit)
-    if clip is not None:  # water lying on the leaf ends where the leaf does
-        a = a * remap_pts(np.repeat(clip[..., None], 3, -1).astype(np.float32), X0.ravel(), Y0.ravel())[:, 0].reshape(a.shape)
-    cv.put(sl, out_rgb / np.maximum(out_a, 1e-6)[..., None], a)
-
-
-def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane):
+    sl, X, Y = bx
     D = cam.rays(X, Y)
     O = cam.o
     Rm = np.asarray(frame_R, float)
@@ -923,7 +909,8 @@ def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane)
         rgb_sum += col * hit[..., None]
         a_sum += hit
     k = len(centres)
-    return rgb_sum / np.maximum(a_sum, 1e-6)[..., None], a_sum / k
+    rgb = rgb_sum / np.maximum(a_sum, 1e-6)[..., None]
+    cv.put(sl, rgb, a_sum / k)
 
 
 def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0), inner=None, neck=None):
@@ -1127,20 +1114,23 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
         return Q, n2, on, Q
 
     col = surface_colour(Dh, n_in, exit_fn, E, cam, leaf_img)
-    if inner is not None:  # the leaf's tip inside the water, seen through it
-        rgb_l, a_l = inner
+    vis = np.ones(len(Dh), np.float32)
+    if inner is not None:
+        # the blade and the water occlude each other by depth: where the blade lies in front of the
+        # water, the blade is seen and the water is not; where the water is in front, it is seen,
+        # and through it the blade, refracted and magnified (the rays meet the blade as a solid)
+        _, a_l, d_l = inner
         xi, yi = X[cand][hit], Y[cand][hit]
         al = remap_pts(np.repeat(a_l[..., None], 3, -1).astype(np.float32), xi, yi)[:, 0]
-        lp = remap_pts(rgb_l, xi, yi)
-        cosi = np.clip(-np.sum(Dh * n_in, -1), 0, 1)
-        Fr = _fresnel(cosi)[:, None]
-        seen = Fr * E.look(_unit(Dh + 2 * cosi[:, None] * n_in)) + (1 - Fr) * lp * 0.8
-        col = col * (1 - al[:, None]) + seen * al[:, None]
+        dl = remap_pts(np.repeat(d_l[..., None], 3, -1).astype(np.float32), xi, yi)[:, 0]
+        depth = cam.o[2] - P[:, 2]
+        behind = depth > dl + 0.0001
+        vis = np.where(behind, 1.0 - np.clip(al, 0, 1), 1.0).astype(np.float32)
     rgb = np.zeros(X.shape + (3,), np.float32)
     a = np.zeros(X.shape, np.float32)
     idx = np.flatnonzero(cand)[hit]
     rgb.reshape(-1, 3)[idx] = col
-    a.reshape(-1)[idx] = 1.0
+    a.reshape(-1)[idx] = vis
     cv.put(sl, rgb, a)
 
 
@@ -1194,7 +1184,7 @@ class TipDrop:
         rg = spline_filter(rg, order=3, mode="nearest")  # smooth surface, smooth normals: no facets in the refraction
         # where the surface only closes the loop: no water surface there (widened, the patch's
         # edge cells are part of it)
-        op = binary_dilation(self.op[k], iterations=4)  # wide enough that no flat patch is left at the tip
+        op = binary_dilation(self.op[k], iterations=2)
         og = np.concatenate([op[:, -P_:], op, op[:, :P_]], 1).astype(np.float32)
         sx, sy = scale
         inv = np.array([1 / sx, 1 / sy, 1 / sx])
@@ -1354,8 +1344,7 @@ class Water:
             side = np.cross(n, down)
             drops = []
             phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2 * math.pi
-            # an oblique drop throws its splash downstream: the upstream rim stays low and sheds nothing
-            w = np.clip(np.cos(phis) + 0.25, 0, None)
+            w = 1 + 0.8 * np.cos(phis)  # more downhill: the drop arrived moving that way
             vols = out_v * w / w.sum()
             vols = vols * np.exp(rng.normal(0, 0.5, nf))  # fingers break unevenly
             vols = vols * (out_v / vols.sum()) if out_v > 0 else vols * 0
@@ -1403,18 +1392,12 @@ class Water:
         a, b = profiles[i], profiles[i + 1]
         return a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f
 
-    def draw(self, t, cv, E, leaf_img, leaf_a):
+    def draw(self, t, cv, E, leaf_img, leaf_a, leaf_d=None):
         cam, m = self.cam, self.mech
         R = self.leaf.R(t)
         tl = t % S.LOOP_P
         sh = S.SHUTTER / S.FPSP
         shutter = [t + sh * k / 3 for k in range(4)]
-
-        def on_leaf_px(q):
-            """Is this point over the leaf in the frame? (water spreading on the leaf ends at its edge)"""
-            x, y, _ = cam.project(q)
-            xi, yi = int(np.clip(x, 0, cam.w - 1)), int(np.clip(y, 0, cam.h - 1))
-            return leaf_a[yi, xi] > 0.5
 
         def cap(u, v, axes, lift=0.0, shift=0.0):
             P, n, down, side = self.surf(u, v, R)
@@ -1460,14 +1443,12 @@ class Water:
                 el = sp["elong"]
                 cen = p + down * Rs * (el - 1) * 0.6
                 h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00003), Rs)
-                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n), clip=leaf_a)
+                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
                 # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We) (Taylor-Culick rim)
                 rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00005, 0.00016))
                 for k in range(48):
                     a_ = 2 * math.pi * k / 48
                     q = cen + down * math.cos(a_) * Rs * el + side * math.sin(a_) * Rs
-                    if not on_leaf_px(q):
-                        continue
                     ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (rim_r * 1.6, rim_r * 1.6, rim_r), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
                 for phi in sp["phis"]:
                     if math.cos(phi) > 0.2:  # fingers, downstream
@@ -1490,8 +1471,6 @@ class Water:
                     up = math.cos(lean) * n + math.sin(lean) * radial
                     thick_dir = np.cross(tang, up)
                     centre = p + radial * Rc + up * Hc * 0.5
-                    if not on_leaf_px(p + radial * Rc):
-                        continue
                     ellipsoid(cv, cam, E, centre, (2 * math.pi * Rc / M * 0.9, 0.00003, Hc * 0.5), np.stack([tang, thick_dir, up], 1),
                               leaf_img=leaf_img, leaf_plane=(p, n))
                 if g < 0.8:
@@ -1530,7 +1509,7 @@ class Water:
                 bead(u, v, b["v"], 1 + min(spd / 0.05, 1) * 0.25)
         # the drop on the tip
         off = self.hang(t) - self.tip.rest_hang
-        inner = (leaf_img, leaf_a)
+        inner = (leaf_img, leaf_a, leaf_d)
         tc, tb = m["t_c"], m["t_b"]
         if tc <= tl < tb:
             # past what the tip can hold: the bulb pulls away under its weight; the water between thins
@@ -1591,7 +1570,7 @@ class Water:
             rf = self.r_bulb
             # it leaves stretched (prolate, the thread's pull) and rings between prolate and oblate at its
             # lowest mode's frequency; air and viscosity barely damp it over these frames
-            e = 0.15 * math.exp(-since / 0.06) * math.cos(2 * math.pi * math.sqrt(8 * W.GAMMA / (W.RHO * rf**3)) / (2 * math.pi) * since)
+            e = 0.2 * math.exp(-since * 5 * 1.0e-6 / rf**2) * math.cos(2 * math.pi * math.sqrt(8 * W.GAMMA / (W.RHO * rf**3)) / (2 * math.pi) * since)
             if cs:
                 ellipsoid(cv, cam, E, cs[0], (rf / math.sqrt(1 + e), rf * (1 + e), rf / math.sqrt(1 + e)), np.eye(3), blur=cs)
             s0 = self.sat0 + hb
@@ -1719,7 +1698,7 @@ class Shot:
         lrgb, la, ld = self.leaf.shade(t)
         leaf_img = lrgb / np.maximum(la, 1e-6)[..., None]
         cv = Canvas(cam)
-        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32))
+        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32), ld.astype(np.float32))
         wrgb, wa = cv.down()
         rgb = lrgb * (1 - wa[..., None]) + wrgb
         a = la * (1 - wa) + wa

@@ -55,3 +55,8 @@ What hurt: the sheet sized by total We; rain dimmed away from the moon; size-sca
 ### Round 6 — below round 4: reverted to round 4 again
 Critic's top fixes: (1) impacts: no lamella seen, no kept bead at the site, ejecta flying upslope in f113→f114; (2) drop a sphere under the tip, neck built of primitives (flat seam f136, collar f137, straight cones f138), satellite a white square, the tip triangle; (3) beads ghost discs, rivulet a dotted line of specks, edge drop fed by nothing visible, glints twinkle (25–35 % turnover); (4) rain missing over the trunk and the leaf, no near layer, no sharp dashes; (5) sky too bright, moon too large (owner keeps it).
 Round 7 starts from round 4 with only targeted artefact fixes.
+| 7 | 2026-11-29 | **5.1** ↓ | 5 | 4 | 4 | 6 | 5 | 6 | 5 | 7 |
+
+### Round 7 — just below round 4 (5.2): reverted to round 4 again
+Critic's top fixes: (1) beads flat discs, wet track pale painted strips, no visible rivulet; (2) impact 1 nearly invisible, impact 0 sheet a circle (should skid 2:1 downslope), no kept bead at the site; (3) drop circle shows through the blade as a ghost (a layering bug) — the tip never seen refracted inside it; falling drop a still sphere; remnant no recoil; (4) moon too large (owner keeps it), sky too bright; (5) treeline bokeh boils.
+Round 8 from round 4: fix the drop/leaf occlusion (depth test), drop the pale wet strips, soften highlights, falling drop keeps ringing, neck collar fix.
