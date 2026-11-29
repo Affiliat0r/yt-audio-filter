@@ -344,15 +344,12 @@ class Env:
     def __init__(self, cam, plate=None, blurred=None):
         self.cam = cam
         self.plate, self.blurred = plate, blurred  # the frame's own field, sharp and as the lens blurs it
-        if plate is not None:  # without the enlarged moon's face: in a drop the moon is its glint
-            f2 = CACHE / f"plate_nomoon_{cam.w}x{cam.h}_{cache_key(far_plate, sky, perlin3, noise_fac, cam.o, MD, CLOUD_OFFSET, CLOUD_BAND, KEEP_CLEAR)}.npy"
-            if not f2.exists():
-                np.save(f2, far_plate(cam, 1.0, moon=False))
-            self.plate = np.load(f2)
-            self.blurred = disc_blur(self.plate, float(cam.K * cam.s))
-        f = CACHE / f"env_nomoon_{cam.w}x{cam.h}_{cache_key(far_plate, sky, perlin3, noise_fac, cam.o, MD, CLOUD_OFFSET, CLOUD_BAND, KEEP_CLEAR, S.MOON_DEG, S.MOON_STRENGTH, self.K)}.npy"
+        # the world as the frame shows it, moon and all: a drop in front of the moon refracts that
+        # moon, inverted, into its lower part (with a moonless sky the drops read darker than what
+        # hung behind them). The true moon's point glint is then left out of the refracted rays.
+        f = CACHE / f"env_moon_{cam.w}x{cam.h}_{cache_key(far_plate, sky, perlin3, noise_fac, cam.o, MD, CLOUD_OFFSET, CLOUD_BAND, KEEP_CLEAR, S.MOON_DEG, S.MOON_STRENGTH, self.K)}.npy"
         if not f.exists():
-            np.save(f, far_plate(cam, self.K, moon=False))
+            np.save(f, far_plate(cam, self.K, moon=True))
         self.img = np.load(f)
 
     def look(self, d, sharp=1.0, glint=True):
@@ -1073,7 +1070,7 @@ def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane)
         col = np.zeros(X.shape + (3,), np.float32)
         # (a bead on the leaf: its glint is drawn where it is; the moon sampled through a thin bead
         # seen edge-on threw a ribbon of specks)
-        col[hit] = surface_colour(Dh, nrm(Ph), exit_fn, E, cam, leaf_img, leaf_plane, glint=False, glint_tr=leaf_plane is None)
+        col[hit] = surface_colour(Dh, nrm(Ph), exit_fn, E, cam, leaf_img, leaf_plane, glint=False, glint_tr=False)
         rgb_sum += col * hit[..., None]
         a_sum += hit
     k = len(centres)
@@ -1160,7 +1157,7 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0), inner=None
         def project(self_, Q):
             return cam.project(Q + shift)
 
-    col[inside] = surface_colour(Di, normal(Pin), exit_fn, E, _CamShift(), leaf_img)
+    col[inside] = surface_colour(Di, normal(Pin), exit_fn, E, _CamShift(), leaf_img, glint=False, glint_tr=False)  # (its sampled moon point popped in as a hard block on a small drop; the key gives it a soft one)
     if inner is not None:
         # the leaf's tip runs down inside the drop: seen through the water, a little darker, with
         # the drop's own reflection over it
@@ -1295,7 +1292,7 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
             on = on | opening(Q)
         return Q, n2, on, Q
 
-    col = surface_colour(Dh, n_in, exit_fn, E, cam, leaf_img if inner is None else inner[0])
+    col = surface_colour(Dh, n_in, exit_fn, E, cam, leaf_img if inner is None else inner[0], glint_tr=False)
     vis = np.ones(len(Dh), np.float32)
     if inner is not None:
         # the blade and the water occlude each other by depth: where the blade lies in front of the
@@ -1753,7 +1750,10 @@ class Water:
             # to a thread at the rate surface tension and inertia allow, and breaks
             tau, tau_b = tl - tc, tb - tl
             T_n = max(tb - tc, 1e-6)
-            kr = self.tip.pick(0.6 * m["v_rest"])  # drained into the neck and thread; refilled as the thread retracts
+            # what wraps the tip while the bulb hangs off it: a thin sheath at first (a ball of the
+            # residual's size there drew a second sphere over the bulb), filling as the thread drains back
+            v_top = m["v_rest"] * (0.3 + 0.3 * float(smoothstep(0.5 * T_n, T_n, tau)))
+            kr = self.tip.pick(v_top)
             f_top, c_top, rb_top, opening = self.tip.body(kr, off)
             yb = self.bulb0[1] - 0.5 * S.NECK_A * tau * tau
             cb = np.array([self.bulb0[0], yb, self.bulb0[2]]) + off
@@ -1819,7 +1819,7 @@ class Water:
                     # bead's momentum sets the whole drop bobbing at ~15 Hz (six frames a cycle here),
                     # its share of the volume setting the stretch; water's viscosity damps it over
                     # ~R^2/(5 nu) = 0.5 s, the pinned contact line sooner: ~0.25 s
-                    a = min(0.55 * bb["v"] / vol, 0.2) * math.exp(-sm / 0.25) * math.sin(2 * math.pi * 15 * sm)
+                    a = min(0.3 * bb["v"] / vol, 0.1) * math.exp(-sm / 0.25) * math.sin(2 * math.pi * 15 * sm)  # (at 0.2 the length stepped ~20 % between frames)
                     sx, sy = sx * (1 - a / 2), sy * (1 + a)
             if since < 0.15:
                 # what stays is released from the bulb's weight: it springs up (the thread's water

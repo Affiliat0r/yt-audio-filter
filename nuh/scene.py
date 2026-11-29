@@ -454,7 +454,7 @@ def mechanics(verbose=False):
         for i, b in enumerate(strikes):
             inc = math.degrees(math.acos(abs(b["n_imp"] @ DOWN)))
             what = (f"edge drop {i}: {b['v_rain'] * 1e9:.1f} mm3, formed on the margin over {b['grow']:.2f} s (screen {b['grow'] * SLOW:.1f} s), slides at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s); " if b["margin"] else
-                    f"{'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal, keeps {b['keep'] * 100:.0f} %; ")
+                    f"{'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.2f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal, keeps {b['keep'] * 100:.0f} %; ")
             print(what + f"bead {b['v'] * 1e9:.2f} mm3 runs {b['L'] * 1e3:.1f} mm, merges at {b['t_merge']:.2f} s (screen {b['t_merge'] * SLOW:.1f} s)")
         print(f"hanging drop: critical {v_crit * 1e9:.2f} mm3, taken to {v_total * 1e9:.2f}; necks {(t_b - t_c) * 1e3:.0f} ms and snaps at {t_b:.2f} s (screen {t_b * SLOW:.1f} s); "
               f"falls {v_fall * 1e9:.2f}, stays {v_rest * 1e9:.2f}; runoff {q * 1e9:.2f} mm3/s")

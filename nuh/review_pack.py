@@ -88,7 +88,7 @@ def main(argv):
     events = [(f(b["t_imp"]), f"{'canopy drip' if b['canopy'] else 'raindrop'} {i} lands") for i, b in all_impacts]
     events += [(f(b["t_merge"]), f"bead {i} joins the hanging drop") for i, b in enumerate(mech["strikes"])]
     events += [(f(b["t_imp"] - b["grow"]), f"edge drop {i} starts forming") for i, b in all_edges]
-    events += [(f(b["t_imp"]), f"edge drop {i} breaks away") for i, b in all_edges]
+    events += [(f(b["t_imp"]), f"edge drop {i} starts sliding along the margin (it stays on the leaf)") for i, b in all_edges]
     events += [(fc, "hanging drop passes critical, necks"), (fb, "pinch-off (between this frame and the next)")]
     events.sort()
     (out / "physics.txt").write_text(
@@ -97,8 +97,9 @@ def main(argv):
         + f"{S.SHUTTER} of a frame = 1/{int(round(S.FPSP / S.SHUTTER))} s)\n"
         + "\n".join(f"  frame {fi:3d}  ({fi / 24:4.2f} s)  {e}" for fi, e in events)
         + f"\n\nlens: {S.FOCAL_MM:.0f} mm, f/{S.FSTOP:g}, focused {S.FOCUS * 100:.0f} cm away; 1920x1080; loop {L} frames\n"
-        + f"light: the moon behind the leaf, and a small softbox key camera-left and above ({T.KEY_E} against the moon's {S.MOONLIGHT} on the leaf, "
-        + f"~{math.degrees(T.KEY_SIGMA) * 2.35:.0f} deg across), which is what exposes 1/3840 s at f/22; the moon is drawn larger than this lens would (the owner's choice)\n"
+        + f"light: the moon behind the leaf ({S.MOONLIGHT} on the leaf, relative units) and a small softbox key camera-left and above ({T.KEY_E}, "
+        + f"~{math.degrees(T.KEY_SIGMA) * 2.35:.0f} deg across) that the water catches. Levels are scene-referred and graded as night: a metered "
+        + "1/3840 s at f/22 would need ~1e5 lux, so this is a rendered night, not a photograph's exposure. The moon is drawn larger than this lens would (the owner's choice)\n"
     )
 
     # full-resolution frames for every still
