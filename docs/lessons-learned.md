@@ -186,6 +186,11 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
   if the owner shares a folder through Remote Control. From the cloud, prepare
   everything instead (a metadata JSON in `examples/`, the thumbnail, the
   video sent to the owner) and give the exact command to run there.
+  `scripts/upload_from_metadata.py <metadata.json> --video <file>` uploads and
+  sets the thumbnail in one command; keep the thumbnail in the repo (small) so
+  the PC has it. When work moves from the cloud to the PC, leave a `HANDOVER.md`
+  on the branch: state, files and where they are, the exact steps, the owner's
+  rules, what to record afterwards.
 - **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
   crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
   720p, and keep the master on disk for upload.
