@@ -96,3 +96,8 @@ Shared top fixes: (1) beads and wet tracks readable (beads refract correctly, ch
 
 Round 13 two-review mean **4.75** (round 9: 4.9): a tie under the 0.25 rule, kept (it carries the owner's moon rule and the pear-to-neck blend).
 Shared top fixes: (1) beads and runoff visible, wet tracks, bead 1 seen arriving before the f94 volume step; (2) impacts: a rimmed sheet at f+0, no specks for the canopy drip, a bead at f+1; (3) no identifiable moon: the disc is wider than the frame is tall, its limb lost in cloud, the sky reads overcast; the dead black left slab; (4) drop interior: blocky rectangular refraction, a hairline of the leaf margin drawn across the drop (f95, f126), a seam band and doubled highlight at f132, the remnant barely moves, the glass dome right of the tip; (5) glints blink 17–61 % a frame; rain contrast 3–4 levels.
+| 14 (A) | 2026-11-29 | 4.3 | 5 | 3 | 3 | 5 | 4 | 5 | 4 | 6 |
+| 14 (B) | 2026-11-29 | 5.1 | 6 | 4 | 4 | 6 | 5 | 6 | 4 | 6 |
+
+Round 14 two-review mean **4.7** (round 13: 4.75): a tie, kept. The moon now reads as a disc (both measured it, ~750–800 px); its size is the owner's.
+Shared top fixes: (1) beads as lenses with a rim and a steady glint fixed to each bead; a continuous margin rivulet; bead 1 trackable f62–f94; (2) oblique impact: one connected rimmed sheet stretched downslope, ejecta in a downslope fan, the kept bead at f16–f20; (3) f132 seam and stepped silhouette (two stacked shapes), f133 square shoulders, merge wobble and recoil too small to see (≥10 % aspect asked); (4) rain: none in front of the trunk, uniform disc sizes, boils; (5) the trunk blurred 230–315 px, beyond f/22's ~73 px limit; ~50 % of leaf glints blink a frame; a centred catchlight in every drop.

@@ -348,7 +348,7 @@ class Env:
             np.save(f, far_plate(cam, self.K, moon=False))
         self.img = np.load(f)
 
-    def look(self, d, sharp=1.0):
+    def look(self, d, sharp=1.0, glint=True):
         """sharp: 1 where the water bends the ray enough to form its own image of the world (a ball
         lens: the world sharp, inverted); 0 where it barely bends it (a thin film: what is behind
         is still at its own distance, blurred by the lens like the rest of the background)."""
@@ -381,6 +381,8 @@ class Env:
         # clouds it lights (the moon drawn in the sky is wider and dimmed so its face doesn't clip).
         # A drop images it as a sharp glint. Its irradiance spread over a lobe a little wider than
         # the moon, so the supersampled pixels catch it.
+        if not glint:
+            return out
         th = np.arccos(np.clip(d @ MD, -1, 1))
         out += (MOON_GLINT * np.exp(-0.5 * (th / GLINT_SIGMA) ** 2))[..., None] * MOON_COL
         return out
@@ -806,13 +808,13 @@ def _out_of_water(t1, Q, n2, E, cam, leaf_img, leaf_plane, D=None):
     return np.where(ok[..., None], col, tir)
 
 
-def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None):
+def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None, glint=True):
     """Radiance seen along D where it enters water with outward normal n: Fresnel reflection of the
     world, plus what the refracted ray finds: the leaf under the water, or the world through the
     far surface. exit_fn(t1) -> (Q, n2, on_leaf, Q_leaf)."""
     cosi = np.clip(-np.sum(D * n, -1), 0, 1)
     F = _fresnel(cosi)[..., None]
-    refl = E.look(_unit(D + 2 * cosi[..., None] * n))
+    refl = E.look(_unit(D + 2 * cosi[..., None] * n), glint=glint)
     t1, _ = _refract(D, n, 1 / N_WATER)
     t1 = _unit(t1)
     Q, n2, on_leaf, QL = exit_fn(t1)
@@ -895,6 +897,46 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
         out_rgb = out_rgb + rgb_j * a_j[..., None]
         out_a = out_a + a_j
     cv.put(sl, out_rgb / np.maximum(out_a, 1e-6)[..., None], out_a / len(jit))
+    for c in centres:
+        moon_glint(cv, cam, c, axes, frame_R, leaf_plane, 1.0 / len(centres))
+
+
+GLINT_PSF = 0.9  # px (frame): the glint as the f/22 lens and the sensor spread a point
+
+
+def moon_glint(cv, cam, c, axes, frame_R, leaf_plane, weight=1.0):
+    """The moon's reflection in a convex water surface, found where it is rather than sampled: the
+    one point whose normal bisects the camera and the moon. A point source, as bright as the
+    surface's curvature there allows (a mirror sphere of radius R returns F E R^2/4 per steradian),
+    spread by the lens. Sampling the lobe instead caught a sub-pixel glint on some frames and missed
+    it on others: the glints blinked."""
+    Rm = np.asarray(frame_R, float)
+    ax = np.array(axes, float)
+    to_cam = _unit(cam.o - c)
+    h = _unit(to_cam + MD)
+    hl = Rm.T @ h  # in the ellipsoid's own axes
+    x = ax**2 * hl
+    x = x / math.sqrt(float(np.sum(x * x / ax**2)))  # on the surface, its normal along h
+    X = c + Rm @ x
+    if leaf_plane is not None and float((X - leaf_plane[0]) @ leaf_plane[1]) <= 0:
+        return
+    cosi = float(np.clip(_unit(cam.o - X) @ h, 0, 1))
+    if cosi <= 0:
+        return
+    K = float(np.sum((ax * hl) ** 2)) ** 2 / float(np.prod(ax) ** 2)  # Gaussian curvature there
+    F = float(_fresnel(np.array(cosi)))
+    I = F * 0.3 * S.MOONLIGHT / (4 * K)  # W/sr-like: the moon's irradiance times R1 R2 / 4
+    px, py, d = cam.project(X)
+    omega = (2 * S.HFOV_T / cam.w) ** 2  # a frame pixel's solid angle
+    total = I / (float(d) ** 2 * omega) * cv.SS**2 * weight  # summed over the canvas's pixels
+    sg = GLINT_PSF * cv.SS * cam.s
+    bx = cv.box(float(px), float(py), 3 * GLINT_PSF + 1)
+    if bx is None:
+        return
+    (x0, x1, y0, y1), Xs, Ys = bx
+    g = np.exp(-0.5 * (((Xs - float(px)) * cv.SS) ** 2 + ((Ys - float(py)) * cv.SS) ** 2) / sg**2)
+    g *= total / (2 * math.pi * sg * sg)
+    cv.rgb[y0:y1, x0:x1] += g[..., None] * MOON_COL / np.maximum(cv.a[y0:y1, x0:x1], 0.05)[..., None]
 
 
 def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane):
@@ -940,7 +982,7 @@ def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane)
             return Q, nrm(Q), on, Ph + t1 * np.minimum(s_leaf, s_out)[:, None]
 
         col = np.zeros(X.shape + (3,), np.float32)
-        col[hit] = surface_colour(Dh, nrm(Ph), exit_fn, E, cam, leaf_img, leaf_plane)
+        col[hit] = surface_colour(Dh, nrm(Ph), exit_fn, E, cam, leaf_img, leaf_plane, glint=False)
         rgb_sum += col * hit[..., None]
         a_sum += hit
     k = len(centres)
@@ -1564,12 +1606,7 @@ class Water:
             # past what the tip can hold: the bulb pulls away under its weight; the water between thins
             # to a thread at the rate surface tension and inertia allow, and breaks
             tau, tau_b = tl - tc, tb - tl
-            # the critical pear it grows out of: at first the drop is that pear lengthening, and the
-            # neck forms in it (blended in over the first part of the 28 ms, not switched on: the
-            # frame past critical jumped from a pear to two balls on a neck)
-            kc = self.tip.pick(m["pendant_v"]((tc - 1e-4) % S.LOOP_P))
-            f_pear, c_pear, rb_pear, _ = self.tip.body(kc, off)
-            w_neck = float(smoothstep(0.0, 0.7, tau / max(tb - tc, 1e-6)))
+            T_n = max(tb - tc, 1e-6)
             kr = self.tip.pick(0.6 * m["v_rest"])  # drained into the neck and thread; refilled as the thread retracts
             f_top, c_top, rb_top, opening = self.tip.body(kr, off)
             yb = self.bulb0[1] - 0.5 * S.NECK_A * tau * tau
@@ -1578,23 +1615,48 @@ class Water:
             y_bot = cb[1] + self.r_bulb  # the bulb's top: the thread's narrowest end
             L_th = max(y_top - y_bot, 1e-6)
             rbulb = self.r_bulb
+            if tau < 0.7 * T_n:
+                # first the drop is one body: the bulb sinking under what stays, its shoulder running
+                # up to the sheath, and in that shoulder, just above the bulb, a neck thinning as a
+                # pinching thread does (Day-Hinch-Lister, r ~ 0.7 (gamma tau^2 / rho)^(1/3)): one
+                # surface of revolution, not a sphere, a cylinder and the sheath blended (which drew
+                # a seam across the drop and square shoulders above the neck)
+                y_att = float(c_top[1])
+                r_att = 0.0011
+                y_c0 = cb[1] + 0.45 * rbulb  # where the shoulder's cone leaves the bulb
+                r_c0 = math.sqrt(rbulb**2 - (0.45 * rbulb) ** 2)
+                y_n = cb[1] + 0.85 * rbulb  # the neck: just above the bulb, where it pinches first
+                r_here = max(math.sqrt(max(rbulb**2 - (0.85 * rbulb) ** 2, 0)), r_c0 + (r_att - r_c0) * (y_n - y_c0) / max(y_att - y_c0, 1e-6))
+                pinch = 1 - min(1.0, neck_radius(tau_b, 1.0) / r_here)
 
-            def f(Q):
-                fb = np.linalg.norm(Q - cb, axis=-1) - rbulb
-                xi = np.clip((y_top - Q[..., 1]) / L_th, 0, 1)
-                h = self._thread(xi, tau_b)
-                ft = np.hypot(Q[..., 0] - cb[0], Q[..., 2] - cb[2]) - h
-                # capped at both ends as one continuous field (switching it on and off by height made
-                # the surface jump there: hard horizontal seams across the neck)
-                ft = np.maximum(ft, np.maximum(Q[..., 1] - (y_top + 0.0009), (y_bot - 0.3 * rbulb) - Q[..., 1]))  # runs up into what stays: no collar
-                # water joins water with a fillet (surface tension rounds every corner): smooth union
-                f_n = smin(smin(f_top(Q), ft, 0.0007), fb, 0.0005 * min(1.0, tau_b / 0.01))
-                if w_neck >= 1.0:
-                    return f_n
-                return (1 - w_neck) * f_pear(Q) + w_neck * f_n
+                def f(Q):
+                    y = Q[..., 1]
+                    rad = np.hypot(Q[..., 0] - cb[0], Q[..., 2] - cb[2])
+                    sph = np.sqrt(np.clip(rbulb**2 - (y - cb[1]) ** 2, 0, None))
+                    cone = r_c0 + (r_att - r_c0) * np.clip((y - y_c0) / max(y_att - y_c0, 1e-6), 0, 1)
+                    cone = np.where(y >= y_c0, cone, 0.0)
+                    r = np.maximum(sph, cone) * (1 - pinch * np.exp(-(((y - y_n) / 0.0005) ** 2)))
+                    fr = rad - r
+                    fr = np.where(y > y_att, np.maximum(fr, (y - y_att) * 3), fr)  # closes into the sheath
+                    fr = np.where(y < cb[1] - rbulb, np.linalg.norm(Q - cb, axis=-1) - rbulb, fr)
+                    return smin(f_top(Q), fr, 0.0005)
 
-            centre = (c_top + cb) / 2
-            rbound = max(np.linalg.norm(c_top - cb) / 2 + max(rb_top, rbulb), np.linalg.norm(c_pear - centre) + rb_pear) + 0.0005
+                centre = (c_top + cb) / 2
+                rbound = np.linalg.norm(c_top - cb) / 2 + max(rb_top, rbulb) + 0.0008
+            else:
+
+                def f(Q):
+                    fb = np.linalg.norm(Q - cb, axis=-1) - rbulb
+                    xi = np.clip((y_top - Q[..., 1]) / L_th, 0, 1)
+                    h = self._thread(xi, tau_b)
+                    ft = np.hypot(Q[..., 0] - cb[0], Q[..., 2] - cb[2]) - h
+                    # capped at both ends as one continuous field
+                    ft = np.maximum(ft, np.maximum(Q[..., 1] - (y_top + 0.0009), (y_bot - 0.3 * rbulb) - Q[..., 1]))
+                    # water joins water with a fillet (surface tension rounds every corner): smooth union
+                    return smin(smin(f_top(Q), ft, 0.0007), fb, 0.0005 * min(1.0, tau_b / 0.01))
+
+                centre = (c_top + cb) / 2
+                rbound = np.linalg.norm(c_top - cb) / 2 + max(rb_top, rbulb) + 0.0005
             implicit(cv, cam, E, f, centre, rbound, leaf_img, opening, inner, self.tip.last_solid, self.tip.last_skin)
         else:
             since = (tl - tb) % S.LOOP_P
