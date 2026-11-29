@@ -51,7 +51,7 @@ CACHE = OUT / "cache"
 RAW = OUT / "raw"
 SHOT = OUT / "shot"
 
-RAIN_GAIN = 2.0  # how strongly the rain reads: as in the stills already approved for calm (with the
+RAIN_GAIN = 0.7  # how strongly the rain reads: as in the stills already approved for calm (with the
 # energy counted right; the old count grew with streak length, and this gain absorbs exactly that)
 N_WATER = 1.333
 SKY_A = np.array([0.0025, 0.0045, 0.012], np.float32)  # night sky away from the moon
@@ -65,7 +65,7 @@ MOON_GLINT = 0.3 * S.MOONLIGHT / (2 * math.pi * GLINT_SIGMA**2)
 # where the cloud pattern sits. This noise is not Blender's, so its own offset, found by search
 # (scratch: cloud_search): the moon's face clear but for the band across its lower part, light
 # cloud behind the hanging drop, the sky to the left part clouded.
-CLOUD_OFFSET = (6.5, 4.5, 0.0)
+CLOUD_OFFSET = (8.0, 3.0, 0.0)  # (of six tried) a round moon with a cloud edge across its lower part; no outline that reads as a shape
 # a light band along the moon's lower part: strong, it drew a ruled line across it; this weak, the
 # clouds' own edge does the crossing
 CLOUD_BAND = (0.08, -0.6, -12.0)
@@ -295,7 +295,7 @@ def far_plate(cam, k=1.0, moon=True):
     rr_ = np.hypot(ox - mxy[0], oy - mxy[1]) * w_
     glow = 0.45 / (1 + (rr_ / 50.0) ** 2) + 0.55 / (1 + (rr_ / 8.0) ** 2)
     lit = np.clip((dens * (1 - dens) * 5 + 0.3) * glow, 0, 1)
-    lo_c, hi_c = np.array([0.006, 0.008, 0.013], np.float32), np.array([0.16, 0.18, 0.23], np.float32)  # moonlit cloud, night-dim
+    lo_c, hi_c = np.array([0.006, 0.008, 0.013], np.float32), np.array([0.105, 0.117, 0.15], np.float32)  # moonlit cloud, night-dim: the moon its brightest thing
     col = lo_c + (hi_c - lo_c) * lit[..., None]
     cov = (0.93 * dens)[..., None]
     img = img * (1 - cov) + col * cov
@@ -1471,8 +1471,10 @@ class Water:
                     Rs = rb + (b["r"] * sp["beta"] - rb) * (1 - (tau - sp["t_max"]) / (t_rec - sp["t_max"])) ** 2
                 Rs = max(Rs, 0.3 * b["r"])
                 el = sp["elong"]
-                cen = p + down * Rs * (el - 1) * 0.6
-                h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00003), Rs)
+                # the sheet skids downslope with the drop's along-leaf momentum (v sin(inc), halved by friction)
+                skid = min(0.5 * b["speed"] * math.sin(math.acos(min(abs(float(n @ S.DOWN)), 1.0))) * tau, 0.004)
+                cen = p + down * (Rs * (el - 1) * 0.6 + skid)
+                h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00012), Rs)  # thick enough to bend light
                 ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
                 # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We) (Taylor-Culick rim)
                 rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00005, 0.00016))
@@ -1576,8 +1578,10 @@ class Water:
             sx, sy = 1.0, 1.0
             for bb in m["strikes"]:  # each bead that joins sets it ringing (its lowest mode, ~45 Hz)
                 sm = (tl - bb["t_merge"]) % S.LOOP_P
-                if sm < 0.1:
-                    a = 0.6 * bb["v"] / vol * math.exp(-sm / 0.03) * math.cos(2 * math.pi * 45 * sm)
+                if sm < 0.25:
+                    # coalescence sets the whole hanging drop swinging/stretching in its lowest mode (~15 Hz
+                    # for a pendant this size), not just its fast surface mode
+                    a = (1.2 * bb["v"] / vol) * math.exp(-sm / 0.08) * math.cos(2 * math.pi * 15 * sm) + 0.4 * bb["v"] / vol * math.exp(-sm / 0.03) * math.cos(2 * math.pi * 45 * sm)
                     sx, sy = sx * (1 - a / 2), sy * (1 + a)
             if since < 0.15:
                 # what stays is released from the bulb's weight: it springs up (the thread's water

@@ -130,7 +130,7 @@ SHUTTER = 0.025  # of a frame: 1/3840 s. A splash is over within milliseconds an
 # white sparks. Short, as splashes are filmed: droplets read as droplets.
 
 # ---------------------------------------------------------------- water
-THETA = math.radians(95)  # contact angle on the waxy leaf
+THETA = math.radians(75)  # contact angle: leaves with drip tips are wettable (that is what the tip is for)
 TIP_U = 0.975  # the drop wets the drip tip's last 2.2 mm: its contact line is the loop where the
 # blade (2.7 mm wide there) enters the water, and the tip's end hangs inside it (nuh.tipdrop)
 BLADE_HALF = 0.0002  # m: half the blade's thickness with its meniscus, the loop's half-height

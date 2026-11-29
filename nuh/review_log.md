@@ -70,3 +70,8 @@ Round 8 critic's top fixes: (1) beads ghost discs, glints churn (33–60 % survi
 
 Two-review means: round 4 = 4.85, round 8 = 4.8. A difference under 0.25 between two-review means is counted as a tie (single reviews of the same pack differ by up to 0.7); on a tie the newer version is kept, as it carries real fixes. Round 9 builds on round 8.
 Shared asks across the four latest reviews: beads as lenses (rim, steady glint), glints that persist; impacts skewed downslope, no floating blobs past the edge, a kept bead at the site; necking narrower above than the bulb (no snowman), the tip patch; a moon that can't read as a face; the dead-black left third; rain in depth.
+| 9 (A) | 2026-11-29 | 4.7 | 6 | 4 | 3 | 6 | 5 | 5 | 4 | 5 |
+| 9 (B) | 2026-11-29 | 5.1 | 6 | 4 | 4 | 7 | 6 | 5 | 4 | 6 |
+
+Round 9 two-review mean **4.9** (round 8: 4.8): kept.
+Shared asks: impacts readable (a refracting sheet with a bright rim skidding downslope; a bead after; the canopy drip a visible spread and recoil); beads with real optics (inverted sky, dark TIR rim, a glint that slides, not pops) and wet tracks; a moonlit night (sky median well below 220, a compact bright core) — and the bright cloud's outline reads as a heart, which must go; rain that doesn't boil; the "bubble shell" beside the tip; coalescence wobble and recoil; a wettable leaf (drip tips are on wettable leaves); leaf stiffness may be low.
