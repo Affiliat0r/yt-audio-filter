@@ -194,6 +194,11 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
   Say in it **how the video reaches the PC**: it is not in git (GitHub refuses
   files over 100 MB), so the owner downloads it from the chat. The first
   handover only said "the downloaded file", and the PC went looking on the branch.
+  When the uploading PC is not the one the owner chats on, carry the video on a
+  separate transport branch (`nuh-film-upload`), split under GitHub's 100 MB
+  limit (`split -b 90M`), with the join command and its SHA-256; the work branch
+  stays free of video, and the transport branch is deleted after the upload.
+  Ask the owner first: pushing to a new branch needs their OK.
 - **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
   crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
   720p, and keep the master on disk for upload.

@@ -36,12 +36,21 @@ every video session reads first.
 ## Do this on the PC
 
 1. `git fetch origin ccr-26c56152-rf96px && git checkout ccr-26c56152-rf96px`
-2. **Get the video onto the PC: it is not in git and never will be** (GitHub
-   refuses files over 100 MB, and a film in git stays in the history forever).
-   The owner downloads `surah_nuh_leaf_1080p_small.mp4` (151 MB) from the chat
-   (the cloud session sent it there twice) and saves it as
-   `output\nuh\surah_nuh_leaf_1080p_small.mp4` in the repo. If it is not
-   there, ask the owner for it; don't look for it on the branch.
+2. **Get the video onto the PC from the branch `nuh-film-upload`** (made for
+   this, at the owner's choice; it holds only the film and is deleted after the
+   upload, so the work branch stays free of video). GitHub refuses files over
+   100 MB, so the 151 MB file is in two parts. From the repo root:
+   ```powershell
+   git fetch origin nuh-film-upload
+   git checkout origin/nuh-film-upload -- film_upload
+   mkdir output\nuh -Force
+   cmd /c copy /b film_upload\surah_nuh_leaf_1080p.mp4.part0 + film_upload\surah_nuh_leaf_1080p.mp4.part1 output\nuh\surah_nuh_leaf_1080p_small.mp4
+   certutil -hashfile output\nuh\surah_nuh_leaf_1080p_small.mp4 SHA256
+   ```
+   The hash must be
+   `55e6f3a29fd2e69cc848e975daf44074cbf1d670586ddf36110d2d2b09a34032`.
+   Then remove the parts from the working tree without committing them:
+   `git rm -r --cached film_upload -q; Remove-Item -Recurse film_upload`.
 3. Make sure the upload extra is installed: `pip install -e ".[upload]"`.
 4. Upload and set the thumbnail in one command:
    ```bash
@@ -56,7 +65,9 @@ every video session reads first.
    per-channel limit: retry tomorrow, not sooner.
 6. **Ask the owner** whether it goes into a playlist. None was named; don't
    invent one.
-7. **Record it, unasked**, as `CLAUDE.md` rule 3 requires: put the video id in
+7. **Delete the transport branch** once the upload is checked:
+   `git push origin --delete nuh-film-upload`.
+8. **Record it, unasked**, as `CLAUDE.md` rule 3 requires: put the video id in
    `docs/lessons-learned.md` (Part II, Surah Nuh) and `nuh/README.md`, and add
    anything the upload taught. Commit and push.
 
