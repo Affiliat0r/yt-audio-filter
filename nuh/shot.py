@@ -31,6 +31,8 @@ develops it (nuh.photocraft).
 from __future__ import annotations
 
 import argparse
+import hashlib
+import inspect
 import math
 import sys
 import time
@@ -61,6 +63,19 @@ CLOUD_OFFSET = (6.5, 4.5, 0.0)
 # a light band along the moon's lower part: strong, it drew a ruled line across it; this weak, the
 # clouds' own edge does the crossing
 CLOUD_BAND = (0.08, -0.6, -12.0)
+
+
+def cache_key(*parts):
+    """A short hash of what a cached layer is built from (numbers, and the source of the functions
+    that build it), so a change anywhere rebuilds it and nothing stale is ever reviewed."""
+    h = hashlib.sha1()
+    for p in parts:
+        if callable(p):
+            p = inspect.getsource(p)
+        elif isinstance(p, np.ndarray):
+            p = np.round(p.astype(np.float64), 12).tobytes()
+        h.update(repr(p).encode() if not isinstance(p, bytes) else p)
+    return h.hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- noise (Perlin, as Blender's)
@@ -134,12 +149,12 @@ def smoothstep(e0, e1, x):
 
 
 class Cam:
-    def __init__(self, scale=1.0):
+    def __init__(self, scale=1.0, mech=None):
         self.s = scale
         self.w, self.h = round(1920 * scale), round(1080 * scale)
         cx, cy = S.camera_xy()
         self.o = np.array([cx, cy, S.CAM_Z])
-        mech = S.mechanics()
+        mech = mech or S.mechanics()
         path0 = mech["strikes"][0]["path"]
         fu, fv = path0[len(path0) // 2]
         self.focus = float(S.CAM_Z - S.world(np.array(fu), np.array(fv))[2])
@@ -301,7 +316,7 @@ class Env:
 
     def __init__(self, cam):
         self.cam = cam
-        f = CACHE / f"env_{cam.w}x{cam.h}.npy"
+        f = CACHE / f"env_{cam.w}x{cam.h}_{cache_key(far_plate, sky, perlin3, noise_fac, cam.o, MD, CLOUD_OFFSET, CLOUD_BAND, KEEP_CLEAR, S.MOON_DEG, S.MOON_STRENGTH, self.K)}.npy"
         if not f.exists():
             np.save(f, far_plate(cam, self.K))
         self.img = np.load(f)
@@ -543,7 +558,24 @@ class Leaf:
         self.Pu = np.gradient(Pl, 1 / (nu - 1), axis=1).astype(np.float32)
         self.Pv = np.gradient(Pl, 2 / (nv - 1), axis=0).astype(np.float32)
         self.Pl = Pl.astype(np.float32)
-        # rest: (u, v) per supersampled pixel
+        # rest: (u, v) per supersampled pixel (cached: it is the slow part)
+        ss = self.SS
+        self.pad = 200 * ss
+        key = cache_key(S.leaf_old, S.local, S.world, S.half_width, S.R0, S.H, cam.o, cam.w, Leaf.__init__)
+        f = CACHE / f"leafuv_{cam.w}x{cam.h}_{key}.npz"
+        if f.exists():
+            z = np.load(f)
+            self.u0, self.v0, self.a0 = z["u"], z["v"], z["a"]
+        else:
+            self._splat(cam)
+            np.savez_compressed(f, u=self.u0, v=self.v0, a=self.a0)
+        # points for the per-frame homography
+        Uh, Vh = np.meshgrid(np.linspace(0.02, 1, 30), np.linspace(-0.95, 0.95, 12))
+        self.Uh, self.Vh = Uh.ravel(), Vh.ravel()
+        hx, hy, _ = cam.project(S.world(self.Uh, self.Vh))
+        self.h_rest = np.stack([hx * ss + self.pad, hy * ss + self.pad], 1).astype(np.float32)
+
+    def _splat(self, cam):
         ss = self.SS
         U, V = np.meshgrid(np.linspace(0, 1, 5200), np.linspace(-1, 1, 2000))
         P = S.world(U, V)
@@ -571,11 +603,6 @@ class Leaf:
             uu[holes] = (cv2.blur(u0, (3, 3)) / w)[holes]
             vv[holes] = (cv2.blur(v0, (3, 3)) / w)[holes]
         self.u0, self.v0, self.a0 = np.nan_to_num(uu), np.nan_to_num(vv), filled.astype(np.float32)
-        # points for the per-frame homography
-        Uh, Vh = np.meshgrid(np.linspace(0.02, 1, 30), np.linspace(-0.95, 0.95, 12))
-        self.Uh, self.Vh = Uh.ravel(), Vh.ravel()
-        hx, hy, _ = cam.project(S.world(self.Uh, self.Vh))
-        self.h_rest = np.stack([hx * ss + pad, hy * ss + pad], 1).astype(np.float32)
 
     def R(self, t):
         m = self.mech
@@ -1242,15 +1269,18 @@ def depth_of_field(rgb, a, depth, cam):
 class Shot:
     def __init__(self, scale=1.0):
         t0 = time.time()
-        self.cam = Cam(scale)
         self.mech = S.mechanics()
-        tag = f"{self.cam.w}x{self.cam.h}"
+        self.cam = Cam(scale, self.mech)
+        cam = self.cam
+        far_key = cache_key(far_plate, sky, perlin3, noise_fac, cam.o, MD, CLOUD_OFFSET, CLOUD_BAND, KEEP_CLEAR, S.MOON_DEG, S.MOON_STRENGTH)
+        tag = f"{cam.w}x{cam.h}_{far_key}"
+        back_tag = f"{tag}_{cache_key(tree_parts, tree_layers, leaf_radiance, disc_blur, BRANCHES, cam.K, cam.focus)}"
         CACHE.mkdir(parents=True, exist_ok=True)
         f = CACHE / f"far_{tag}.npy"
         if not f.exists():
             np.save(f, far_plate(self.cam))
         self.plate = np.load(f)
-        f2 = CACHE / f"back_{tag}.npz"
+        f2 = CACHE / f"back_{back_tag}.npz"
         if not f2.exists():
             far_blur = disc_blur(self.plate, float(self.cam.K * self.cam.s))
             layers = tree_layers(self.cam)

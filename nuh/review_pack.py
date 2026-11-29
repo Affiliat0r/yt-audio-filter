@@ -6,14 +6,14 @@ A reviewer can read images, not video, so this renders the clip (for people)
 and, from the same code, full-resolution stills of every moment that matters,
 cropped where the detail is and labelled with frame, time and event:
 
-  clip.mp4            the 8 s loop twice over the recitation's opening (960x540)
-  time_sheet.jpg      24 frames across the loop, whole frame
+  clip.mp4            the 8 s loop twice over the recitation's opening (960x540); not with --no-clip
+  time_sheet.jpg      every rendered still, small, in time order
   full_*.jpg          whole frames at 1920x1080
-  drop_formation.jpg  the hanging drop at 2x, from just after it lets go to the next pinch-off
-  impact_N.jpg        each impact at 1:1, from the frame before to five after
-  rivulet.jpg         the lower edge, where the rivulet runs, at three moments
-  edge_drop_N.jpg     each drop forming on the edge, growing and breaking away
-  seam.jpg            the last two frames and the first two (the loop's join)
+  drop_formation.jpg  the hanging drop at 2x, growing, necking, pinching off, recoiling
+  impact_N.jpg        a raindrop's and a canopy drip's impact at 1:1, landing and splashing
+  rivulet.jpg         the lower edge, where the rivulet runs, at two moments
+  edge_drop_N.jpg     a drop forming on the edge, growing and breaking away
+  seam.jpg            the last frame and the first (the loop's join)
   physics.txt         the mechanics' numbers and the event timeline, in frames
 """
 
@@ -25,6 +25,7 @@ import io
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -72,16 +73,20 @@ def main(argv):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         mech = S.mechanics(verbose=True)
+    t_start = time.time()
     L = S.LOOP_FRAMES
     f = lambda t: int(round(t * S.FPSP)) % L
-    impacts = [(i, b) for i, b in enumerate(mech["strikes"]) if not b["margin"]]
-    edges = [(i, b) for i, b in enumerate(mech["strikes"]) if b["margin"]]
+    all_impacts = [(i, b) for i, b in enumerate(mech["strikes"]) if not b["margin"]]
+    all_edges = [(i, b) for i, b in enumerate(mech["strikes"]) if b["margin"]]
+    # the stills show one of each kind (a raindrop, a canopy drip, an edge drop): ~25 frames, ~4 min
+    impacts = [next(x for x in all_impacts if not x[1]["canopy"]), next(x for x in all_impacts if x[1]["canopy"])]
+    edges = all_edges[:1]
     fb = int(np.floor(mech["t_b"] * S.FPSP))
     fc = int(np.floor(mech["t_c"] * S.FPSP))
-    events = [(f(b["t_imp"]), f"{'canopy drip' if b['canopy'] else 'raindrop'} {i} lands") for i, b in impacts]
+    events = [(f(b["t_imp"]), f"{'canopy drip' if b['canopy'] else 'raindrop'} {i} lands") for i, b in all_impacts]
     events += [(f(b["t_merge"]), f"bead {i} joins the hanging drop") for i, b in enumerate(mech["strikes"])]
-    events += [(f(b["t_imp"] - b["grow"]), f"edge drop {i} starts forming") for i, b in edges]
-    events += [(f(b["t_imp"]), f"edge drop {i} breaks away") for i, b in edges]
+    events += [(f(b["t_imp"] - b["grow"]), f"edge drop {i} starts forming") for i, b in all_edges]
+    events += [(f(b["t_imp"]), f"edge drop {i} breaks away") for i, b in all_edges]
     events += [(fc, "hanging drop passes critical, necks"), (fb, "pinch-off (between this frame and the next)")]
     events.sort()
     (out / "physics.txt").write_text(
@@ -93,14 +98,18 @@ def main(argv):
     )
 
     # full-resolution frames for every still
-    need = set([0, 1, L - 2, L - 1, 24, 100, (fb + 2) % L])
-    need |= {(fb + k) % L for k in range(-60, 10, 6)} | {(fc + k) % L for k in (-2, 0, 1, 2)} | {(fb + k) % L for k in (0, 1, 2, 4, 8)}
+    DROP = [-60, -30, -12, "c0", "c1", 0, 1, 2, 6]  # around the pinch-off fb ("cN": fc + N)
+    drop_seq = [((fc + int(k[1:])) if isinstance(k, str) else (fb + k)) % L for k in DROP]
+    IMP = (0, 1, 2, 4)  # the frame it lands in, then the splash
+    need = set([0, L - 1, 24, (fb + 2) % L]) | set(drop_seq)
     for _, b in impacts:
         fi = int(np.floor(b["t_imp"] * S.FPSP))
-        need |= {(fi + k) % L for k in range(-1, 6)}
-    for _, b in edges:
+        need |= {(fi + k) % L for k in IMP}
+    edge_fr = {}
+    for i, b in edges:
         f0, f1 = f(b["t_imp"] - b["grow"]), f(b["t_imp"])
-        need |= {(f0 + k * (int(b["grow"] * S.FPSP) // 3)) % L for k in range(1, 3)} | {(f1 + k) % L for k in (-1, 0, 4, 12)}
+        edge_fr[i] = [(f0 + int(b["grow"] * S.FPSP) // 3) % L, (f0 + 2 * int(b["grow"] * S.FPSP) // 3) % L, (f1 - 1) % L, (f1 + 4) % L]
+        need |= set(edge_fr[i])
     shot = T.Shot(1.0)
     for fi in sorted(need):
         dst = frames_dir / f"f{fi:04d}.png"
@@ -117,9 +126,8 @@ def main(argv):
 
     hx, hy = at(shot.water.hang(0.0))
     # drop formation, 2x
-    seq = sorted({(fb + k) % L for k in range(-60, 10, 6)} | {(fc + k) % L for k in (-2, 0, 1, 2)} | {(fb + k) % L for k in (0, 1, 2, 4, 8)}, key=lambda x: (x - fb - 10) % L)
     tiles = []
-    for fi in seq:
+    for fi in drop_seq:
         x, y = at(shot.water.hang(fi / S.FPSP))
         tiles.append(label(crop(rd(fi), x, y + 30, 200, 2), f"f{fi} {fi / 24:.2f}s v={mech['pendant_v'](fi / S.FPSP % S.LOOP_P) * 1e9:.1f}mm3"))
     cv2.imwrite(str(out / "drop_formation.jpg"), grid(tiles, 6), [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -127,14 +135,14 @@ def main(argv):
     for i, b in impacts:
         x, y = at(b["p_imp"])
         fi0 = int(np.floor(b["t_imp"] * S.FPSP))
-        tiles = [label(crop(rd(fi0 + k), x, y, 360), f"f{(fi0 + k) % L} ({k:+d} from impact)") for k in range(-1, 6)]
+        tiles = [label(crop(rd(fi0 + k), x, y, 360), f"f{(fi0 + k) % L} ({k:+d} from impact)") for k in IMP]
         cv2.imwrite(str(out / f"impact_{i}.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # rivulet: the lower edge
     us = np.linspace(*T.RIVULET_U, 9)
     pts = [at(S.world(np.array(u), np.array(T.RIVULET_V))) for u in us]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     tiles = []
-    for fi in (24, 100, (fb + 2) % L):
+    for fi in (24, (fb + 2) % L):
         img = rd(fi)
         x0, x1 = int(max(min(xs) - 60, 0)), int(min(max(xs) + 60, 1920))
         y0, y1 = int(max(min(ys) - 60, 0)), int(min(max(ys) + 60, 1080))
@@ -143,15 +151,15 @@ def main(argv):
     # drops forming on the edge
     for i, b in edges:
         x, y = at(S.world(*map(np.array, b["path"][0])))
-        f0, f1 = f(b["t_imp"] - b["grow"]), f(b["t_imp"])
-        fr = [(f0 + k * (int(b["grow"] * S.FPSP) // 3)) % L for k in range(1, 3)] + [(f1 + k) % L for k in (-1, 0, 4, 12)]
-        tiles = [label(crop(rd(fi), x, y + 20, 220, 2), f"f{fi}") for fi in fr]
-        cv2.imwrite(str(out / f"edge_drop_{i}.jpg"), grid(tiles, 3), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        tiles = [label(crop(rd(fi), x, y + 20, 220, 2), f"f{fi}") for fi in edge_fr[i]]
+        cv2.imwrite(str(out / f"edge_drop_{i}.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # seam
-    tiles = [label(crop(rd(fi), hx, hy, 360), f"f{fi % L}") for fi in (L - 2, L - 1, L, L + 1)]
-    cv2.imwrite(str(out / "seam.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
-    # whole frames
-    for fi in (24, 100, (fb + 2) % L):
+    tiles = [label(crop(rd(fi), hx, hy, 360), f"f{fi % L}") for fi in (L - 1, L)]
+    cv2.imwrite(str(out / "seam.jpg"), grid(tiles, 2), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    # whole frames, and every rendered frame small, in time order
+    tiles = [label(cv2.resize(rd(fi), (480, 270)), f"f{fi} {fi / 24:.2f}s") for fi in sorted(need)]
+    cv2.imwrite(str(out / "time_sheet.jpg"), grid(tiles, 5), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    for fi in (24, (fb + 2) % L):
         cv2.imwrite(str(out / f"full_{fi:04d}.jpg"), label(rd(fi), f"f{fi} {fi / 24:.2f}s"), [cv2.IMWRITE_JPEG_QUALITY, 92])
 
     if not a.no_clip:
@@ -161,10 +169,7 @@ def main(argv):
         P.preview()
         clip = next(prev.glob("nuh_preview_rain*.mp4"))
         shutil.copy(clip, out / "clip.mp4")
-        fr = sorted((prev / f"frames_g{P.RAIN_GAIN:g}").glob("f*.png"))
-        tiles = [label(cv2.resize(cv2.imread(str(fr[k])), (480, 270)), f"f{k} {k / 24:.2f}s") for k in range(0, L, 8)]
-        cv2.imwrite(str(out / "time_sheet.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 90])
-    print("review pack:", out)
+    print(f"review pack: {out} ({len(need)} stills, {time.time() - t_start:.0f}s)")
 
 
 if __name__ == "__main__":
