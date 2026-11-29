@@ -732,10 +732,17 @@ class Leaf:
         E = S.MOONLIGHT * MOON_COL
         through = trans / math.pi * E * np.clip(-nl, 0, None)[:, None]
         face = front / math.pi * E * np.clip(nl, 0, None)[:, None] + front * SKY_A * (0.5 + 0.5 * np.clip(n[:, 1], 0, 1))[:, None]
-        cosv = np.clip(np.sum(n * view, 1), 0, 1)
-        F = 0.04 + 0.96 * (1 - cosv) ** 5
-        r = 2 * cosv[:, None] * n - view
+        # the sky in the cuticle: where the leaf turns edge-on (its curled margin) the fine relief's
+        # normals swing through grazing every frame and drew a glitter of specks; there the sheen
+        # follows the leaf's shape, as a waxy surface seen that glancingly does
+        cosg0 = np.clip(np.sum(n_geo * view, 1), 0, 1)
+        gw = smoothstep(0.45, 0.15, cosg0)[:, None]
+        nr = _unit(n * (1 - gw) + n_geo * gw)
+        cosr = np.clip(np.sum(nr * view, 1), 0, 1)
+        F = 0.04 + 0.96 * (1 - cosr) ** 5
+        r = 2 * cosr[:, None] * nr - view
         spec = F[:, None] * sky(r)
+        cosv = np.clip(np.sum(n * view, 1), 0, 1)
         # the moon in the wet cuticle (coat, roughness 0.13, GGX): only where the leaf turns toward
         # it, along the curled margin, which is where it glints
         hv_ = view + MD.astype(np.float32)
@@ -834,6 +841,75 @@ def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None, glint=
             fac = np.full(int(on_leaf.sum()), 0.85)
         tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * fac[..., None]
     return F * refl + (1 - F) * tr
+
+
+def film_strip(cv, cam, E, pts, nrms, widths, heights, leaf_img, leaf_a):
+    """A rivulet: one continuous strip of water lying on the leaf along the centreline `pts` (leaf
+    normals `nrms`), its cross-section a parabola of width w and height h at each point. Its surface
+    is smooth along its length, so its glint and its sky band run as unbroken lines (a chain of
+    overlapping caps drew a row of glinting dots). Thin: under it the ray finds the leaf a film's
+    depth below, displaced by the refraction; past the leaf's edge, where the water wraps over it,
+    it looks through the lip at the sky behind, bent."""
+    pix = 1920 / (2 * S.HFOV_T) * cam.s
+    for i in range(len(pts) - 1):
+        P0, P1, n = pts[i], pts[i + 1], nrms[i]
+        tang = P1 - P0
+        tang = tang - (tang @ n) * n
+        L = float(np.linalg.norm(tang))
+        if L < 1e-9:
+            continue
+        tang /= L
+        across = np.cross(n, tang)
+        w, h = widths[i], heights[i]
+        mid = (P0 + P1) / 2
+        x, y, d = cam.project(mid)
+        bx = cv.box(float(x), float(y), float((L / 2 + w) / d * pix) + 2)
+        if bx is None:
+            continue
+        sl, X, Y = bx
+        D = cam.rays(X, Y)
+        den = D @ n
+        s_ = ((P0 - cam.o) @ n) / np.where(np.abs(den) > 1e-9, den, 1e-9)
+        Hp = cam.o + D * s_[..., None]
+        rel = Hp - P0
+        al, ac = rel @ tang, rel @ across
+        last = i == len(pts) - 2
+        m = (al >= 0) & ((al < L) | last & (al < L + w / 2)) & (np.abs(ac) < w / 2)
+        if not m.any():
+            continue
+        a_, Dm, Hm = ac[m], D[m], Hp[m]
+        if last:  # the strip's end rounds off
+            over = np.clip(al[m] - L, 0, None)
+            a_ = np.sqrt(a_ * a_ + over * over)
+        hh = h * np.clip(1 - (2 * a_ / w) ** 2, 0, 1)
+        slope = -8 * h * ac[m] / (w * w)  # dh/d(across)
+        nn = _unit(n[None, :] - slope[:, None] * across[None, :])
+        cosi = np.clip(-np.sum(Dm * nn, -1), 0, 1)
+        F = _fresnel(cosi)[:, None]
+        # no moon lobe here: a strip curving along its length (a rim round a sheet, a rivulet
+        # following the margin) mirrors the moon at a point or two, under a pixel, and sampling the
+        # narrow lobe drew rows of dots along it, a wide one a white ring. It shows by the sky it
+        # reflects and the world it bends.
+        refl = E.look(_unit(Dm + 2 * cosi[:, None] * nn), glint=False)
+        t1, _ = _refract(Dm, nn, 1 / N_WATER)
+        t1 = _unit(t1)
+        Qs = Hm + n * hh[:, None]
+        down_ = np.clip(-(t1 @ n), 0.2, 1)
+        QL = Qs + t1 * (hh / down_)[:, None]
+        qx, qy, _ = cam.project(QL)
+        on = remap_pts(leaf_a[..., None].repeat(3, -1), qx, qy)[:, 0] > 0.5
+        tr = remap_pts(leaf_img, qx, qy) * 0.8  # the wet cuticle under it: darker, its scatter filled
+        if (~on).any():  # past the edge: out through the water's underside, wrapped over the edge
+            n2 = _unit(nn[~on] - 2 * np.sum(nn[~on] * n, -1, keepdims=True) * n)
+            tr[~on] = _out_of_water(t1[~on], QL[~on], n2, E, cam, leaf_img, None, Dm[~on])
+        col = F * refl + (1 - F) * tr
+        px_m = d / pix  # a pixel at the strip, in metres
+        aa = np.clip((w / 2 - np.abs(a_)) / (0.5 * px_m), 0, 1)
+        rgb = np.zeros(X.shape + (3,), np.float32)
+        alpha = np.zeros(X.shape, np.float32)
+        rgb[m] = col
+        alpha[m] = aa
+        cv.put(sl, rgb, alpha)
 
 
 class Canvas:
@@ -1496,17 +1572,17 @@ class Water:
 
         for u, v, vol in self.resting:
             bead(u, v, vol)
+        # the rivulet: one continuous strip of water (a chain of caps glinted as a row of dots)
+        pts, nrms, ws, hs = [], [], [], []
         for u, sk in self.riv:
             ph = (sk / BULGE_L - BULGE_C * tl / BULGE_L) % 1.0
             bulge = math.exp(-((ph - 0.5) / 0.16) ** 2)
-            P, n, down, side = self.surf(u, RIVULET_V, R)
-            P2, _, _, _ = self.surf(min(u + 0.002, 1.0), RIVULET_V, R)
-            tang = P2 - P
-            tang -= (tang @ n) * n
-            tang /= np.linalg.norm(tang) + 1e-12
-            across = np.cross(n, tang)
-            ellipsoid(cv, cam, E, P, (0.0006, RIVULET_W * (1 + 0.9 * bulge) / 2, RIVULET_H * (1 + 1.6 * bulge)), np.stack([tang, across, n], 1),
-                      leaf_img=leaf_img, leaf_plane=(P, n))
+            P, n, _, _ = self.surf(u, RIVULET_V, R)
+            pts.append(P)
+            nrms.append(n)
+            ws.append(RIVULET_W * (1 + 0.9 * bulge))
+            hs.append(RIVULET_H * (1 + 1.6 * bulge))
+        film_strip(cv, cam, E, pts, nrms, ws, hs, leaf_img, leaf_a)
         # impacts
         for sp in self.splash:
             b = sp["b"]
@@ -1519,33 +1595,49 @@ class Water:
             n, p, down, side = b["n_imp"], b["p_imp"], sp["down"], sp["side"]
             u0, v0 = b["path"][0]
             rb = W.cap_radius(b["v"], S.THETA)
-            t_rec = 0.008
+            # spreading takes ~t_max; drawing back into the bead takes the capillary time sqrt(rho R^3 /
+            # gamma) and then some, against the pinning of the wetted footprint: ~20 ms, two frames
+            t_rec = 0.02
             if tau < t_rec:
-                # the sheet spreading over the leaf, stretched downstream by the drop's slant, its rim
-                # thick and bright, fingering on the downstream side; then pulling back into the bead
+                # the sheet spreading over the leaf, thrown downslope by the drop's slant (it hardly
+                # spreads upslope), one thick bright rim around it; fingers on the downstream side for
+                # a splashing drop, none for a drip that deposits; then the puddle draws back into the bead
                 Rs = b["r"] * sp["beta"] * math.sqrt(min(tau, sp["t_max"]) / sp["t_max"])
                 if tau > sp["t_max"]:
                     Rs = rb + (b["r"] * sp["beta"] - rb) * (1 - (tau - sp["t_max"]) / (t_rec - sp["t_max"])) ** 2
                 Rs = max(Rs, 0.3 * b["r"])
-                el = sp["elong"]
-                cen = p + down * Rs * (el - 1) * 0.6
-                h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00003), Rs)
+                el = min(sp["elong"], 1.8)
+                el = 1 + (el - 1) * min(1.0, Rs / (b["r"] * sp["beta"]))  # the puddle rounds up as it recedes
+                cen = p + down * Rs * (el - 1) * 0.9
+                h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00004), Rs)
                 ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
-                # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We) (Taylor-Culick rim)
-                rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00005, 0.00016))
-                for k in range(48):
-                    a_ = 2 * math.pi * k / 48
+                # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We)
+                # (Taylor-Culick): one continuous rolled edge, drawn as a single strip of water
+                rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00006, 0.00016))
+                if tau > sp["t_max"]:
+                    rim_r = max(rim_r, min(h_sheet * 0.8, 0.00025))
+                runs, cur = [], []
+                for k in range(97):
+                    a_ = 2 * math.pi * k / 96
                     q = cen + down * math.cos(a_) * Rs * el + side * math.sin(a_) * Rs
-                    if not on_leaf_px(q):  # the sheet ends where the leaf does
-                        continue
-                    ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (rim_r * 1.6, rim_r * 1.6, rim_r), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
-                for phi in sp["phis"]:
-                    if math.cos(phi) > 0.2:  # fingers, downstream
-                        radial = math.cos(phi) * down + math.sin(phi) * side
-                        q = cen + down * math.cos(phi) * Rs * el + side * math.sin(phi) * Rs + radial * rim_r * 2
-                        if not on_leaf_px(q):
-                            continue
-                        ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
+                    if on_leaf_px(q):  # the sheet ends where the leaf does
+                        cur.append(q)
+                    elif cur:
+                        runs.append(cur)
+                        cur = []
+                if cur:
+                    runs.append(cur)
+                for run in runs:
+                    if len(run) > 1:
+                        film_strip(cv, cam, E, run, [n] * len(run), [rim_r * 3.2] * len(run), [rim_r * 1.4] * len(run), leaf_img, leaf_a)
+                if not b["canopy"] and tau < 2 * sp["t_max"]:
+                    for phi in sp["phis"]:
+                        if math.cos(phi) > 0.2:  # fingers, downstream
+                            radial = math.cos(phi) * down + math.sin(phi) * side
+                            q = cen + down * math.cos(phi) * Rs * el + side * math.sin(phi) * Rs + radial * rim_r * 2
+                            if not on_leaf_px(q):
+                                continue
+                            ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
             t_crown = 8 * sp["t_max"]
             if False:  # (the crown: every review read it as a ring or blobs; a 65-degree hit throws its sheet forward instead)
                 # the crown: the sheet's rim lifts off the leaf as a thin wall leaning out, rising then
@@ -1593,7 +1685,7 @@ class Water:
                 P, n, down, side = self.surf(*b["path"][k], R)
                 pendant(cv, cam, E, P, self._interp(b["v"], self.m_vols, self.m_profiles), leaf_img)
                 continue
-            if s_ is not None and not ((tl - b["t_imp"]) % S.LOOP_P < 0.008):
+            if s_ is not None and not ((tl - b["t_imp"]) % S.LOOP_P < 0.02):
                 k = min(int(np.searchsorted(b["s_at"], s_)), len(b["path"]) - 1)
                 u, v = b["path"][k]
                 spd = float(np.interp(tl - b["t_imp"] + 0.02, b["ts"], b["ss"]) - np.interp(tl - b["t_imp"], b["ts"], b["ss"])) / 0.02
@@ -1633,7 +1725,10 @@ class Water:
                     y = Q[..., 1]
                     rad = np.hypot(Q[..., 0] - cb[0], Q[..., 2] - cb[2])
                     sph = np.sqrt(np.clip(rbulb**2 - (y - cb[1]) ** 2, 0, None))
-                    cone = r_c0 + (r_att - r_c0) * np.clip((y - y_c0) / max(y_att - y_c0, 1e-6), 0, 1)
+                    # the shoulder from the bulb up to the sheath, drawn in at its middle: a pendant past
+                    # critical has a waist under the attachment, over the bulb (straight, it drew a cylinder)
+                    tt = np.clip((y - y_c0) / max(y_att - y_c0, 1e-6), 0, 1)
+                    cone = r_c0 + (r_att - r_c0) * tt - 0.4 * r_c0 * np.sin(math.pi * tt) ** 1.5
                     cone = np.where(y >= y_c0, cone, 0.0)
                     r = np.maximum(sph, cone) * (1 - pinch * np.exp(-(((y - y_n) / 0.0005) ** 2)))
                     fr = rad - r

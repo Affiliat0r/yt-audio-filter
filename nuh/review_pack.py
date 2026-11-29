@@ -102,7 +102,7 @@ def main(argv):
     # full-resolution frames for every still
     DROP = [-60, -40, -20, -8, "c0", "c1", 0, 1, 2, 4, 6]  # around the pinch-off fb ("cN": fc + N)
     drop_seq = [((fc + int(k[1:])) if isinstance(k, str) else (fb + k)) % L for k in DROP]
-    IMP = (0, 1, 2, 4)  # the frame it lands in, then the splash
+    IMP = (0, 1, 2, 3, 5)  # the frame it lands in, then the splash, the retraction and the bead
     merges = sorted({f(b["t_merge"]) for b in mech["strikes"]})
     need = set([0, 1, L - 2, L - 1, 24, (fb + 2) % L]) | set(drop_seq) | set(merges) | {(x + 1) % L for x in merges}
     for _, b in impacts:
@@ -139,7 +139,7 @@ def main(argv):
         x, y = at(b["p_imp"])
         fi0 = int(np.floor(b["t_imp"] * S.FPSP))  # its exposure is just before the landing
         tiles = [label(crop(rd(fi0 + k), x, y, 360), "f%d (%s)" % ((fi0 + k) % L, "just before landing" if k == 0 else f"{k - 0.8 + 1e-9:.1f} frame after landing")) for k in IMP]
-        cv2.imwrite(str(out / f"impact_{i}.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        cv2.imwrite(str(out / f"impact_{i}.jpg"), grid(tiles, 5), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # rivulet: the lower edge
     us = np.linspace(*T.RIVULET_U, 9)
     pts = [at(S.world(np.array(u), np.array(T.RIVULET_V))) for u in us]
