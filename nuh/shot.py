@@ -1234,6 +1234,17 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
     n_in = normal(P)
     n_in = np.where((np.sum(n_in * Dh, -1) > 0)[:, None], -n_in, n_in)
 
+    if solid is not None and inner is not None:
+        # the blade inside the water is the leaf: only where the leaf actually is (the slab is a
+        # triangle, wider than the acuminate tip; past the leaf's outline the ray goes on through water)
+        a_leaf = inner[1]
+        solid_in = solid
+
+        def solid(Q):
+            qx, qy, _ = cam.project(Q.reshape(-1, 3))
+            al_ = remap_pts(np.repeat(a_leaf[..., None], 3, -1).astype(np.float32), qx - 0.5, qy - 0.5)[:, 0].reshape(Q.shape[:-1])
+            return solid_in(Q) & (al_ > 0.5)
+
     def exit_fn(t1d):
         span = 2.2 * rb
         Q0 = P + t1d * 2e-6
@@ -1491,14 +1502,19 @@ class Water:
             rng = np.random.default_rng(17 + i)
             Dd = 2 * b["r"]
             We = W.RHO * b["speed"] ** 2 * Dd / W.GAMMA
-            beta = min(0.9 * We**0.25, 5.5)  # the sheet's reach, in drop radii
-            t_max = 2.0 * Dd / b["speed"]
+            inc = math.acos(min(abs(float(b["n_imp"] @ S.DOWN)), 1.0))
+            v_n, v_t = b["speed"] * math.cos(inc), b["speed"] * math.sin(inc)
+            We_n = W.RHO * v_n**2 * Dd / W.GAMMA
+            # the sheet's reach across the slope from the normal impact alone (Clanet: beta ~ 0.9
+            # We_n^1/4; sized by the total speed, the gentle canopy drip spread wider than a raindrop)
+            beta = min(0.9 * We_n**0.25, 5.5)
+            t_max = 0.8 * Dd / v_n  # spreading takes about the drop's crossing time at its normal speed
             # the crown's rim breaks into fingers (Rayleigh-Plateau on the rim): ~0.4 sqrt(We) of them,
             # each throwing one droplet; together they carry what does not stay
             nf = max(int(round(0.4 * math.sqrt(We))), 5)
             out_v = (1 - b["keep"]) * b["v_rain"]
-            inc = math.acos(min(abs(float(b["n_imp"] @ S.DOWN)), 1.0))
-            elong = 1 + math.sin(inc) ** 2  # an oblique drop spreads mostly downstream: ~2:1 at 65 degrees
+            # and along it the sheet is carried downslope by the tangential speed while it spreads
+            elong = float(np.clip(1 + v_t * t_max / (2 * b["r"] * beta), 1.0, 2.2))
             n, p = b["n_imp"], b["p_imp"]
             down = S.DOWN - S.DOWN.dot(n) * n
             down /= np.linalg.norm(down)
@@ -1567,7 +1583,7 @@ class Water:
 
         def cap(u, v, axes, lift=0.0, shift=0.0):
             P, n, down, side = self.surf(u, v, R)
-            ellipsoid(cv, cam, E, P + n * lift + down * shift, axes, np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(P, n))
+            ellipsoid(cv, cam, E, P + n * lift + down * shift, axes, np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(P, n), clip_a=leaf_a)
 
         def bead(u, v, vol, stretch=1.0):
             Rc = W.cap_radius(vol, S.THETA)

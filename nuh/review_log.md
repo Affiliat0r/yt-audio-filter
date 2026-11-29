@@ -116,3 +116,8 @@ Shared top fixes: (1) moving beads read as ghost rings without the glint and rim
 
 Round 17 two-review mean **4.75** (round 16: 5.1): dropped, reverted to round 16 (code; the pack's extra frames stay). Moving the rain 4–20 m back made it a faint texture both read as boiling, not rain (rain 2 and 3).
 Shared top fixes: (1) the impact sheet's outline runs off the leaf into the air (f61, f113); a thick refracting rim, fingering downslope, ejecta from the rim; (2) running beads lose their glint near the tip (f126–f130), no trails, no visible feed for the edge drop; (3) rain that reads as rain, without boil; (4) the snowman still at f132 (two balls: the top is the 5 mm³ solved shape), the residual drop pops to a ghost at f137, merge wobble too slow; (5) moon size, flat cloud cut-outs. Also: the printed leaf frequency leaves out gravity stiffness.
+| 18 (A) | 2026-11-29 | 5.1 | 6 | 4 | 4 | 6 | 4 | 6 | 4 | 7 |
+| 18 (B) | 2026-11-29 | 5.0 | 6 | 3.5 | 4 | 6.5 | 4.5 | 5 | 4 | 7 |
+
+Round 18 two-review mean **5.05** (round 16: 5.1): a tie, kept.
+Shared top fixes: (1) beads as lenses, wet trails, a moving rivulet (the margin glint is a fixed line); bead 2 drawn past the leaf's outline (f126–f130); small beads sliding 10–17 mm contradicts their pinning; (2) impact: filled lamella with a thick rim, one-sided downslope; the canopy drip's sheet is larger than raindrop 0's although its normal Weber number is a third (the reach used the total speed); more droplets from raindrop 0; the kept beads at f16–f17; (3) moon size and a night exposure; (4) the tip shows as an upturned knob or thumb beside the drop (the blade slab reaches past the acuminate tip), a fat upper bulb at f132, no remnant wobble; (5) rain contrast ~2.6 levels, none over the dark left half.
