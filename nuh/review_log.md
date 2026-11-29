@@ -50,3 +50,8 @@ Bugs: stamped-disc sheets; bokeh regenerated per frame; defocused wet-spot discs
 ### Round 5 — score dropped: reverted to round 4's renderer and physics
 Critic's top fixes: (1) impact sheet ran off the leaf and was ~19 mm long (Clanet with normal We gives ~5–7 mm), moiré, rim of dots, no retraction or kept bead; (2) beads still faint outlines, glints turn over ~40 % a frame; (3) drop a ball at 20 mm3, pops from cap to ball at f72→f74, remnant drawn far smaller than 8.86 mm3, no ringing; (4) moon too large, drop highlight centred, drop interiors ~50 % of background; (5) rain invisible (1–2.5 grey levels).
 What hurt: the sheet sized by total We; rain dimmed away from the moon; size-scaled pinning put two merges four frames apart. Round 6 starts again from round 4.
+| 6 | 2026-11-29 | **4.6** ↓ | 4 | 4 | 3 | 6 | 5 | 6 | 4 | 6 |
+
+### Round 6 — below round 4: reverted to round 4 again
+Critic's top fixes: (1) impacts: no lamella seen, no kept bead at the site, ejecta flying upslope in f113→f114; (2) drop a sphere under the tip, neck built of primitives (flat seam f136, collar f137, straight cones f138), satellite a white square, the tip triangle; (3) beads ghost discs, rivulet a dotted line of specks, edge drop fed by nothing visible, glints twinkle (25–35 % turnover); (4) rain missing over the trunk and the leaf, no near layer, no sharp dashes; (5) sky too bright, moon too large (owner keeps it).
+Round 7 starts from round 4 with only targeted artefact fixes.

@@ -58,7 +58,7 @@ def recipe(fi: int, width: int = 1920):
     """The develop, as PhotoCraft engine commands. Pixel sizes scale with the frame."""
     k = width / 1920
     return [
-        ("image.adjustments.exposure", {"exposure": 0.7}),
+        ("image.adjustments.exposure", {"exposure": 0.55}),  # night: a lower-key sky
         ("image.mode.bits16", {}),
         ("layer.duplicate", {"name": "glow"}),
         ("filter.blur.gaussianBlur", {"radius": 45 * k}),

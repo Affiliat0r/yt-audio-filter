@@ -131,8 +131,8 @@ SHUTTER = 0.025  # of a frame: 1/3840 s. A splash is over within milliseconds an
 
 # ---------------------------------------------------------------- water
 THETA = math.radians(95)  # contact angle on the waxy leaf
-TIP_U = 0.985  # the drop wets the drip tip's last 1.3 mm: its contact line is the loop where the
-# blade (2.0 mm wide there) enters the water, and the tip's end hangs inside it (nuh.tipdrop)
+TIP_U = 0.975  # the drop wets the drip tip's last 2.2 mm: its contact line is the loop where the
+# blade (2.7 mm wide there) enters the water, and the tip's end hangs inside it (nuh.tipdrop)
 BLADE_HALF = 0.0002  # m: half the blade's thickness with its meniscus, the loop's half-height
 MERGE_U = TIP_U - 0.012  # a bead joins the drop when it reaches the wetted sheath, 1 mm above it
 NECK_S = 0.03  # past critical, the drop stretches and necks for this long (s) before it snaps
@@ -177,7 +177,7 @@ CANOPY_V = math.sqrt(2 * 9.81 * 0.4)
 STRIKES = [
     dict(frame=14, uv=(0.84, 0.22), r=0.00085, v=terminal_velocity(0.0017)),  # frames 14 and 112: each lands in step with the swing it finds, so its kick shows
     # a drip off a smaller leaf above (its drip tip sheds less than this one's 14 mm3)
-    dict(frame=40, uv=(0.82, 0.30), r=0.00105, v=CANOPY_V, canopy=True),
+    dict(frame=40, uv=(0.82, 0.30), r=0.0012, v=CANOPY_V, canopy=True),
     dict(frame=112, uv=(0.90, 0.30), r=0.0010, v=terminal_velocity(0.0020), snap=True),
     # a drop forming on the lower edge, fed by the rivulet that runs down it: it hangs off the
     # margin and swells for `grow` frames, until its weight along the edge beats what pins it and

@@ -58,7 +58,9 @@ SKY_A = np.array([0.0025, 0.0045, 0.012], np.float32)  # night sky away from the
 SKY_B = np.array([0.03, 0.045, 0.08], np.float32)  # toward it
 MOON_COL = np.array([0.78, 0.86, 1.0], np.float32)  # moonlight's colour
 GLINT_SIGMA = math.radians(0.6)  # a little wider than the moon (0.5 deg), so supersampled pixels catch it
-MOON_GLINT = S.MOONLIGHT / (2 * math.pi * GLINT_SIGMA**2)  # radiance of the true moon, its irradiance over the lobe
+# the moon's glint in a drop. At its true radiance every small drop clips to a white square; this is
+# the brightest thing in the frame by a wide margin all the same, and keeps a drop's shape
+MOON_GLINT = 0.15 * S.MOONLIGHT / (2 * math.pi * GLINT_SIGMA**2)
 # where the cloud pattern sits. This noise is not Blender's, so its own offset, found by search
 # (scratch: cloud_search): the moon's face clear but for the band across its lower part, light
 # cloud behind the hanging drop, the sky to the left part clouded.
@@ -861,19 +863,17 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
     if bx is None:
         return
     sl, X0, Y0 = bx
-    # small drops: 2x2 more samples a pixel, so a glint a few samples wide is caught every frame
+    # small drops: 2x2 more samples a pixel, so their glint is caught every frame and none is a square
     jit = [(0.0, 0.0)] if pr * cv.SS > 24 else [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]
     out_rgb, out_a = 0.0, 0.0
     for jx, jy in jit:
-        X, Y = X0 + jx / cv.SS, Y0 + jy / cv.SS
-        rgb_j, a_j = _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane)
+        rgb_j, a_j = _trace_ellipsoid(cam, E, X0 + jx / cv.SS, Y0 + jy / cv.SS, centres, axes, frame_R, leaf_img, leaf_plane)
         out_rgb = out_rgb + rgb_j * a_j[..., None]
         out_a = out_a + a_j
     a = out_a / len(jit)
-    rgb = out_rgb / np.maximum(out_a, 1e-6)[..., None]
     if clip is not None:  # water lying on the leaf ends where the leaf does
-        a = a * remap_pts(clip.astype(np.float32), X0.ravel(), Y0.ravel())[:, 0].reshape(a.shape)
-    cv.put(sl, rgb, a)
+        a = a * remap_pts(np.repeat(clip[..., None], 3, -1).astype(np.float32), X0.ravel(), Y0.ravel())[:, 0].reshape(a.shape)
+    cv.put(sl, out_rgb / np.maximum(out_a, 1e-6)[..., None], a)
 
 
 def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane):
@@ -1194,7 +1194,7 @@ class TipDrop:
         rg = spline_filter(rg, order=3, mode="nearest")  # smooth surface, smooth normals: no facets in the refraction
         # where the surface only closes the loop: no water surface there (widened, the patch's
         # edge cells are part of it)
-        op = binary_dilation(self.op[k], iterations=2)
+        op = binary_dilation(self.op[k], iterations=4)  # wide enough that no flat patch is left at the tip
         og = np.concatenate([op[:, -P_:], op, op[:, :P_]], 1).astype(np.float32)
         sx, sy = scale
         inv = np.array([1 / sx, 1 / sy, 1 / sx])
@@ -1339,23 +1339,23 @@ class Water:
                 continue
             rng = np.random.default_rng(17 + i)
             Dd = 2 * b["r"]
-            inc = math.acos(min(abs(float(b["n_imp"] @ S.DOWN)), 1.0))
-            # how far the sheet spreads goes by the normal impact: D_max/D0 ~ 0.9 We_n^1/4 (Clanet)
-            We = W.RHO * (b["speed"] * math.cos(inc)) ** 2 * Dd / W.GAMMA
-            beta = 0.9 * We**0.25  # the sheet's reach, in drop radii
+            We = W.RHO * b["speed"] ** 2 * Dd / W.GAMMA
+            beta = min(0.9 * We**0.25, 5.5)  # the sheet's reach, in drop radii
             t_max = 2.0 * Dd / b["speed"]
             # the crown's rim breaks into fingers (Rayleigh-Plateau on the rim): ~0.4 sqrt(We) of them,
             # each throwing one droplet; together they carry what does not stay
             nf = max(int(round(0.4 * math.sqrt(We))), 5)
             out_v = (1 - b["keep"]) * b["v_rain"]
-            elong = 1 + 0.6 * math.sin(inc) ** 2  # an oblique drop spreads mostly downstream: ~2:1 at 65 degrees
+            inc = math.acos(min(abs(float(b["n_imp"] @ S.DOWN)), 1.0))
+            elong = 1 + math.sin(inc) ** 2  # an oblique drop spreads mostly downstream: ~2:1 at 65 degrees
             n, p = b["n_imp"], b["p_imp"]
             down = S.DOWN - S.DOWN.dot(n) * n
             down /= np.linalg.norm(down)
             side = np.cross(n, down)
             drops = []
             phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2 * math.pi
-            w = 1 + 0.8 * np.cos(phis)  # more downhill: the drop arrived moving that way
+            # an oblique drop throws its splash downstream: the upstream rim stays low and sheds nothing
+            w = np.clip(np.cos(phis) + 0.25, 0, None)
             vols = out_v * w / w.sum()
             vols = vols * np.exp(rng.normal(0, 0.5, nf))  # fingers break unevenly
             vols = vols * (out_v / vols.sum()) if out_v > 0 else vols * 0
@@ -1410,6 +1410,12 @@ class Water:
         sh = S.SHUTTER / S.FPSP
         shutter = [t + sh * k / 3 for k in range(4)]
 
+        def on_leaf_px(q):
+            """Is this point over the leaf in the frame? (water spreading on the leaf ends at its edge)"""
+            x, y, _ = cam.project(q)
+            xi, yi = int(np.clip(x, 0, cam.w - 1)), int(np.clip(y, 0, cam.h - 1))
+            return leaf_a[yi, xi] > 0.5
+
         def cap(u, v, axes, lift=0.0, shift=0.0):
             P, n, down, side = self.surf(u, v, R)
             ellipsoid(cv, cam, E, P + n * lift + down * shift, axes, np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(P, n))
@@ -1443,8 +1449,7 @@ class Water:
             n, p, down, side = b["n_imp"], b["p_imp"], sp["down"], sp["side"]
             u0, v0 = b["path"][0]
             rb = W.cap_radius(b["v"], S.THETA)
-            t_rec = 0.012
-            leaf_mask = np.repeat(leaf_a[..., None], 3, -1)
+            t_rec = 0.008
             if tau < t_rec:
                 # the sheet spreading over the leaf, stretched downstream by the drop's slant, its rim
                 # thick and bright, fingering on the downstream side; then pulling back into the bead
@@ -1455,23 +1460,20 @@ class Water:
                 el = sp["elong"]
                 cen = p + down * Rs * (el - 1) * 0.6
                 h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00003), Rs)
-                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n), clip=leaf_mask)
+                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n), clip=leaf_a)
                 # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We) (Taylor-Culick rim)
                 rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00005, 0.00016))
-                M = 96
-                seg = 2 * math.pi * Rs * (1 + el) / 2 / M
-                for k in range(M):  # overlapping along the rim, so it reads as one rim
-                    a_ = 2 * math.pi * k / M
+                for k in range(48):
+                    a_ = 2 * math.pi * k / 48
                     q = cen + down * math.cos(a_) * Rs * el + side * math.sin(a_) * Rs
-                    tg = -math.sin(a_) * el * down + math.cos(a_) * side
-                    tg /= np.linalg.norm(tg)
-                    ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (max(seg * 0.9, rim_r * 1.2), rim_r * 1.3, rim_r), np.stack([tg, np.cross(n, tg), n], 1),
-                              leaf_img=leaf_img, leaf_plane=(p, n), clip=leaf_mask)
+                    if not on_leaf_px(q):
+                        continue
+                    ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (rim_r * 1.6, rim_r * 1.6, rim_r), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
                 for phi in sp["phis"]:
                     if math.cos(phi) > 0.2:  # fingers, downstream
                         radial = math.cos(phi) * down + math.sin(phi) * side
                         q = cen + down * math.cos(phi) * Rs * el + side * math.sin(phi) * Rs + radial * rim_r * 2
-                        ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n), clip=leaf_mask)
+                        ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
             t_crown = 8 * sp["t_max"]
             if 0.3 * sp["t_max"] < tau < t_crown and sp["crown"] > 0.2:
                 # the crown: the sheet's rim lifts off the leaf as a thin wall leaning out, rising then
@@ -1488,8 +1490,10 @@ class Water:
                     up = math.cos(lean) * n + math.sin(lean) * radial
                     thick_dir = np.cross(tang, up)
                     centre = p + radial * Rc + up * Hc * 0.5
+                    if not on_leaf_px(p + radial * Rc):
+                        continue
                     ellipsoid(cv, cam, E, centre, (2 * math.pi * Rc / M * 0.9, 0.00003, Hc * 0.5), np.stack([tang, thick_dir, up], 1),
-                              leaf_img=leaf_img, leaf_plane=(p, n), clip=leaf_mask)
+                              leaf_img=leaf_img, leaf_plane=(p, n))
                 if g < 0.8:
                     for phi in sp["phis"]:
                         radial = math.cos(phi) * down + math.sin(phi) * side
@@ -1546,9 +1550,9 @@ class Water:
                 xi = np.clip((y_top - Q[..., 1]) / L_th, 0, 1)
                 h = self._thread(xi, tau_b)
                 ft = np.hypot(Q[..., 0] - cb[0], Q[..., 2] - cb[2]) - h
-                ft = np.where((Q[..., 1] <= y_top) & (Q[..., 1] >= y_bot - 0.3 * rbulb), ft, 1.0)
+                ft = np.where((Q[..., 1] <= y_top + 0.0009) & (Q[..., 1] >= y_bot - 0.3 * rbulb), ft, 1.0)  # runs up into what stays: no collar
                 # water joins water with a fillet (surface tension rounds every corner): smooth union
-                return smin(smin(f_top(Q), ft, 0.0004), fb, 0.0003 * min(1.0, tau_b / 0.01))
+                return smin(smin(f_top(Q), ft, 0.0007), fb, 0.0005 * min(1.0, tau_b / 0.01))
 
             centre = (c_top + cb) / 2
             rbound = np.linalg.norm(c_top - cb) / 2 + max(rb_top, rbulb) + 0.0005
@@ -1560,7 +1564,7 @@ class Water:
             for bb in m["strikes"]:  # each bead that joins sets it ringing (its lowest mode, ~45 Hz)
                 sm = (tl - bb["t_merge"]) % S.LOOP_P
                 if sm < 0.1:
-                    a = 1.2 * bb["v"] / vol * math.exp(-sm / 0.04) * math.cos(2 * math.pi * 45 * sm)
+                    a = 0.6 * bb["v"] / vol * math.exp(-sm / 0.03) * math.cos(2 * math.pi * 45 * sm)
                     sx, sy = sx * (1 - a / 2), sy * (1 + a)
             if since < 0.15:
                 # what stays is released from the bulb's weight: it springs up (the thread's water
