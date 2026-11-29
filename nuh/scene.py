@@ -124,12 +124,14 @@ MOON_STRENGTH = 0.42  # its brightness: below clipping, so its face keeps its de
 CLOUD_BAND = (0.2, -0.6, -12.0)  # a band of cloud across the moon: strength, offset (moon radii), angle (deg)
 CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
 FSTOP = 22.0  # stopped well down, as macro often is: the moon and clouds keep their shapes
-SHUTTER = 0.5  # of a frame: 180 degrees at 96 fps, 1/192 s: rain draws streaks
+SHUTTER = 0.1  # of a frame: 1/960 s. A splash is over within a millisecond and its droplets fly at
+# metres a second: at 1/192 s each smeared into a streak too faint to see. Short, as splashes are filmed.
 
 # ---------------------------------------------------------------- water
 THETA = math.radians(95)  # contact angle on the waxy leaf
-TIP_RC = 0.0006  # contact radius of the hanging drop, around the drip tip
-TIP_U = 0.985  # it hangs from 1.3 mm up the tip: the tip's end is inside the drop
+TIP_RC = 0.0011  # the drop wets the drip tip's last 3 mm: its contact line rings the tip where it
+TIP_U = 0.965  # is 2.2 mm wide, and the tip's end hangs inside it. A pear, not a ball on a point.
+MERGE_U = TIP_U - 0.012  # a bead joins the drop when it reaches the wetted sheath, 1 mm above it
 NECK_S = 0.03  # past critical, the drop stretches and necks for this long (s) before it snaps
 NECK_A = 0.5 * 9.81  # how fast the bulb pulls away while it necks (m/s^2)
 RAIN_V = 6.8  # a raindrop's terminal speed, m/s
@@ -144,7 +146,8 @@ SPLASH_KEEP = 0.6  # share of it left on the leaf as a bead
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
 LEAF_FREQ = 1.8  # Hz, the leaf swinging on its stalk
 LEAF_ZETA = 0.06
-# what strikes the leaf in one loop: loop frame (it lands a quarter frame in), where on the leaf
+# what strikes the leaf in one loop: loop frame (it lands 0.8 of a frame in, so the next exposure
+# catches the splash as it spreads), where on the leaf
 # (u along, v across), radius, and speed. Raindrops arrive at their terminal speed; under a tree
 # most of the water reaching a low leaf drips off the leaves above it, so a canopy drip falls
 # ~0.4 m and lands at sqrt(2 g h), slower and bigger. Each leaves a bead that runs to the tip;
@@ -155,8 +158,12 @@ STRIKES = [
     dict(frame=40, uv=(0.82, 0.30), r=0.00125, v=CANOPY_V, canopy=True),
     dict(frame=120, uv=(0.90, 0.30), r=0.0010, v=RAIN_V, snap=True),
     dict(frame=165, uv=(0.93, 0.10), r=0.0010, v=CANOPY_V, canopy=True),
+    # drops forming on the lower edge, fed by the rivulet that runs down it: each hangs off the
+    # margin and swells for `grow` frames, then breaks away (frame) and runs down the edge to the tip
+    dict(frame=18, uv=(0.72, -0.95), r=0.00085, v=0.0, margin=True, grow=150),
+    dict(frame=130, uv=(0.86, -0.95), r=0.0008, v=0.0, margin=True, grow=120),
 ]
-RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy"))
+RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy") and not sk.get("margin"))
 
 
 def rot(axis, ang):
@@ -273,7 +280,11 @@ def bead_path(u0, v0, ds=5e-5):
     return pts
 
 
-def strike_slide(uv, v_bead, seed):
+WET_HYST = 0.3  # in the rivulet's wet track a drop is held back far less: pinning on a wetted
+# surface (receding against advancing angle) is a fraction of what it is on dry wax
+
+
+def strike_slide(uv, v_bead, seed, wet=False):
     """A bead's path from the strike to the hanging drop, and its slide along it."""
     path = bead_path(*uv)
     P = np.array([world(np.array(u), np.array(v)) for u, v in path])
@@ -292,10 +303,11 @@ def strike_slide(uv, v_bead, seed):
         i = int(k) % 399
         f = k - int(k)
         nz = veins[i] * (1 - f) + veins[i + 1] * f
-        base = np.interp(s, s_at, 5.2 - 1.9 * on_edge)
+        base = np.interp(s, s_at, 5.2 - 1.9 * on_edge) * (WET_HYST if wet else 1.0)
         return min(base * (1 + 0.32 * nz), 0.8 * along_g(s))
 
-    reach = L - 0.0025  # it merges when it touches the hanging drop
+    us = np.array([u for u, _ in path])
+    reach = float(s_at[np.argmax(us >= MERGE_U)]) if (us >= MERGE_U).any() else L - 0.004  # it joins the drop at its sheath
     ts, ss = W.slide(reach, along_g, start_speed=0.06, hyst=hyst, drag=160.0)
     return dict(path=path, P=P, s_at=s_at, L=L, ts=ts, ss=ss, v=v_bead)
 
@@ -305,11 +317,13 @@ def mechanics(verbose=False):
     strikes = []
     for i, sk in enumerate(STRIKES):
         v_rain = 4 / 3 * math.pi * sk["r"] ** 3
-        t_imp = (sk["frame"] + 0.25) / FPSP
-        b = strike_slide(sk["uv"], SPLASH_KEEP * v_rain, 8101 + i)
+        margin = sk.get("margin", False)
+        t_imp = (sk["frame"] + (0.0 if margin else 0.8)) / FPSP
+        b = strike_slide(sk["uv"], (1.0 if margin else SPLASH_KEEP) * v_rain, 8101 + i, wet=margin)
         p, n, _, _ = frame_at(*sk["uv"])
         b.update(t_imp=t_imp, t_merge=t_imp + float(b["ts"][-1]), v_rain=v_rain, r=sk["r"], p_imp=p, n_imp=n, frame=sk["frame"],
-                 speed=sk["v"], canopy=sk.get("canopy", False), snap=sk.get("snap", False))
+                 speed=sk["v"], canopy=sk.get("canopy", False), snap=sk.get("snap", False), margin=margin,
+                 grow=sk.get("grow", 0) / FPSP)
         assert b["t_merge"] < LOOP_P, f"strike {i}: its bead must merge inside the loop"
         strikes.append(b)
     last = next(b for b in strikes if b["snap"])
@@ -366,7 +380,7 @@ def mechanics(verbose=False):
     nrm = np.cross(Pu, Pv)
     nl = np.linalg.norm(nrm, axis=-1)
     catch = float((dA * np.abs(nrm @ DOWN) / np.where(nl > 0, nl, 1)).sum())  # the leaf seen from above, m^2
-    rain_drop = 4 / 3 * math.pi * float(np.mean([sk["r"] ** 3 for sk in STRIKES if not sk.get("canopy")]))
+    rain_drop = 4 / 3 * math.pi * float(np.mean([sk["r"] ** 3 for sk in STRIKES if not sk.get("canopy") and not sk.get("margin")]))
     rain_rate = RAIN_HITS / (catch * LOOP_P)  # drops per m^2 per s
 
     def torque_of(m, p):
@@ -400,7 +414,7 @@ def mechanics(verbose=False):
         tipdisp = np.abs(th) * np.linalg.norm(tip - H)
         for i, b in enumerate(strikes):
             inc = math.degrees(math.acos(abs(b["n_imp"] @ DOWN)))
-            print(f"{'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal; "
+            print(f"{'margin drop' if b['margin'] else 'canopy drip' if b['canopy'] else 'raindrop'} {i}: {b['v_rain'] * 1e9:.1f} mm3 at {b['speed']:.1f} m/s at {b['t_imp']:.2f} s (screen {b['t_imp'] * SLOW:.1f} s), {inc:.0f} deg off the normal; "
                   f"bead {b['v'] * 1e9:.2f} mm3 runs {b['L'] * 1e3:.1f} mm, merges at {b['t_merge']:.2f} s (screen {b['t_merge'] * SLOW:.1f} s)")
         print(f"hanging drop: critical {v_crit * 1e9:.2f} mm3, taken to {v_total * 1e9:.2f}; necks {(t_b - t_c) * 1e3:.0f} ms and snaps at {t_b:.2f} s (screen {t_b * SLOW:.1f} s); "
               f"falls {v_fall * 1e9:.2f}, stays {v_rest * 1e9:.2f}; runoff {q * 1e9:.2f} mm3/s")

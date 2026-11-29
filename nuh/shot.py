@@ -525,6 +525,14 @@ class Leaf:
         self.cam, self.mech = cam, mech
         self.tex = leaf_tex()
         nv_, nu_ = self.tex["height"].shape
+        # the wet tracks: every bead's path, and the lower edge the rivulet runs down, stay wet:
+        # a film too thin to see as water, seen as a darker, glossier leaf
+        wet = np.zeros((nv_, nu_), np.float32)
+        to_px = lambda uv: np.array([[u * (nu_ - 1), (v + 1) / 2 * (nv_ - 1)] for u, v in uv], np.int32)
+        for b in mech["strikes"]:
+            cv2.polylines(wet, [to_px(b["path"])], False, 1.0, 9, cv2.LINE_AA)
+        cv2.polylines(wet, [to_px([(u, -0.95) for u in np.linspace(0.5, 1, 80)])], False, 1.0, 16, cv2.LINE_AA)
+        self.tex["wet"] = cv2.GaussianBlur(wet, (0, 0), 3)
         hgt = self.tex["height"].astype(np.float32) * 0.00015  # metres of relief
         self.hu = np.gradient(hgt, 1 / (nu_ - 1), axis=1)  # per unit u
         self.hv = np.gradient(hgt, 2 / (nv_ - 1), axis=0)
@@ -599,6 +607,8 @@ class Leaf:
         smp = lambda img: remap_pts(img, tx, ty)
         front = smp(self.tex["front"])
         trans = smp(self.tex["trans"])
+        wet = smp(self.tex["wet"])[:, 0]
+        front = front * (1 - 0.35 * wet)[:, None]
         hu, hv = smp(self.hu.astype(np.float32))[:, 0], smp(self.hv.astype(np.float32))[:, 0]
         gx = (uu * 511).astype(np.float32).reshape(-1, 1)
         gy = ((vv + 1) / 2 * 255).astype(np.float32).reshape(-1, 1)
@@ -612,11 +622,13 @@ class Leaf:
         # relief: the height field's slope tilts the normal
         lu = np.linalg.norm(Pu, axis=1, keepdims=True) + 1e-9
         lv = np.linalg.norm(Pv, axis=1, keepdims=True) + 1e-9
+        n_geo = n.copy()
         n = n - (hu[:, None] / lu) * (Pu / lu) - (hv[:, None] / lv) * (Pv / lv)
         n /= np.linalg.norm(n, axis=1, keepdims=True)
         view = cam.o.astype(np.float32) - P
         view /= np.linalg.norm(view, axis=1, keepdims=True)
         n = np.where((np.sum(n * view, 1) < 0)[:, None], -n, n)
+        n_geo = np.where((np.sum(n_geo * view, 1) < 0)[:, None], -n_geo, n_geo)
         nl = n @ MD.astype(np.float32)
         E = S.MOONLIGHT * MOON_COL
         through = trans / math.pi * E * np.clip(-nl, 0, None)[:, None]
@@ -624,12 +636,15 @@ class Leaf:
         cosv = np.clip(np.sum(n * view, 1), 0, 1)
         F = 0.04 + 0.96 * (1 - cosv) ** 5
         r = 2 * cosv[:, None] * n - view
-        spec = F[:, None] * sky(r) * 1.0
+        spec = F[:, None] * sky(r) * (1 + 3 * wet)[:, None]
         # the moon in the wet cuticle (coat, roughness 0.13, GGX): only where the leaf turns toward
         # it, along the curled margin, which is where it glints
         hv_ = view + MD.astype(np.float32)
         hv_ /= np.linalg.norm(hv_, axis=1, keepdims=True)
-        nh = np.clip(np.sum(n * hv_, 1), 0, 1)
+        wsm = (0.7 + 0.3 * wet)[:, None]  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
+        ns = n * (1 - wsm) + n_geo * wsm
+        ns /= np.linalg.norm(ns, axis=1, keepdims=True)
+        nh = np.clip(np.sum(ns * hv_, 1), 0, 1)
         al = 0.13**2
         Dg = al * al / (math.pi * (nh * nh * (al * al - 1) + 1) ** 2)
         nlp = np.clip(nl, 0, None)
@@ -812,7 +827,7 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
     cv.put(sl, rgb, a_sum / k)
 
 
-def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
+def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0), inner=None, neck=None):
     """The hanging drop: a body of revolution about the vertical through its contact, from the
     Young-Laplace profile (x radius, z height above the apex). Rays go in, cross it, and leave by
     the far side (found by stepping through it), so it holds the world upside down, as a drop does.
@@ -821,6 +836,15 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
     sx, sy = scale
     ys = (z - z[-1]) * sy  # along the arc from the apex: 0 at the contact, negative below
     xs = x * sx
+    if neck is not None:
+        # the water climbs the tip above its contact ring as a meniscus that narrows into the
+        # leaf (concave, as a fillet against a blade): a teardrop hanging off the tip, not a ball
+        # with its top cut off
+        hgt, r_top = neck
+        k = np.linspace(0, 1, 24)[1:]
+        r0 = xs[-1]
+        ys = np.concatenate([ys, k * hgt])
+        xs = np.concatenate([xs, r_top + (r0 - r_top) * (1 - k) ** 2])
     dx, dy = np.gradient(xs), np.gradient(ys)
     nn = np.hypot(dx, dy) + 1e-15
     nr_s, ny_s = dy / nn, -dx / nn  # outward normal in the (radius, height) plane
@@ -829,7 +853,7 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
     rho = lambda Y: np.interp(Y, ys, xs, left=0, right=0)
     cpx, cpy, cd = cam.project(contact)
     ppm = 1920 / (2 * S.HFOV_T * cd) * cam.s
-    bx = cv.box(float(cpx), float(cpy - ymin / 2 * ppm), float(max(rmax, -ymin / 2) * ppm + 3))
+    bx = cv.box(float(cpx), float(cpy - (ymin + ys.max()) / 2 * ppm), float(max(rmax, (ys.max() - ymin) / 2) * ppm + 3))
     if bx is None:
         return
     sl, X, Y = bx
@@ -838,7 +862,8 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
     Xm = (X - cpx) / ppm
     Ym = -(Y - cpy) / ppm
     r_ = rho(Ym)
-    inside = (np.abs(Xm) < r_) & (Ym <= 0) & (Ym >= ymin)
+    ytop = float(ys.max())
+    inside = (np.abs(Xm) < r_) & (Ym <= ytop) & (Ym >= ymin)
     if not inside.any():
         return
 
@@ -853,7 +878,7 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
     Di = D[inside]
 
     def inside_at(Q):
-        return (np.hypot(Q[..., 0], Q[..., 2]) < rho(Q[..., 1])) & (Q[..., 1] <= 0) & (Q[..., 1] >= ymin)
+        return (np.hypot(Q[..., 0], Q[..., 2]) < rho(Q[..., 1])) & (Q[..., 1] <= ytop) & (Q[..., 1] >= ymin)
 
     def exit_fn(t1):
         span = 2.2 * max(rmax, -ymin)
@@ -871,7 +896,7 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
             ins = inside_at(Pin + t1 * mid[:, None])
             lo, hi = np.where(ins, mid, lo), np.where(ins, hi, mid)
         Q = Pin + t1 * hi[:, None]
-        top = Q[:, 1] > -1e-6  # left through the contact: into the leaf's tip
+        top = Q[:, 1] > ytop - 1e-6  # left through the top: into the leaf
         return Q, normal(Q), top, Q
 
     col = np.zeros(X.shape + (3,), np.float32)
@@ -883,13 +908,45 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0)):
             return cam.project(Q + shift)
 
     col[inside] = surface_colour(Di, normal(Pin), exit_fn, E, _CamShift(), leaf_img)
+    if inner is not None:
+        # the leaf's tip runs down inside the drop: seen through the water, a little darker, with
+        # the drop's own reflection over it
+        rgb_l, a_l = inner
+        xi, yi = X[inside].ravel(), Y[inside].ravel()
+        al = remap_pts(a_l[..., None].repeat(3, -1).astype(np.float32), xi, yi)[:, 0]
+        lp = remap_pts(rgb_l, xi, yi)
+        cosi = np.clip(-np.sum(Di * normal(Pin), -1), 0, 1)
+        Fr = _fresnel(cosi)[:, None]
+        seen = Fr * E.look(_unit(Di + 2 * cosi[:, None] * normal(Pin))) + (1 - Fr) * lp * 0.8
+        col[inside] = col[inside] * (1 - al[:, None]) + seen * al[:, None]
     cv.put(sl, col, inside.astype(np.float32))
 
 
 # ---------------------------------------------------------------- the moving water, from the mechanics
 
 
+RIVULET_U = (0.55, S.MERGE_U)  # the rivulet down the lower edge, from the top of the frame to the drop
+RIVULET_V = -0.95
+RIVULET_W = 0.00055  # its width (m) where it is thin; bulges run down it
+RIVULET_H = 0.00009
+BULGE_L = 0.0025  # bulge spacing (m): a whole number of them pass in one loop, so it loops
+BULGE_C = 0.03  # m/s down the edge
+
+
+def _lognormal_radii(rng, total, mean, sigma, lo, hi):
+    out, vol = [], 0.0
+    while vol < total and len(out) < 220:
+        r = float(np.clip(mean * math.exp(rng.normal(0, sigma)), lo, hi))
+        out.append(r)
+        vol += 4 / 3 * math.pi * r**3
+    return out
+
+
 class Water:
+    """Everything that moves as water, from the mechanics: the hanging drop (fed by the rivulet and
+    the beads, wobbling as each joins, necking, letting go), the drops forming on the edge, the
+    beads on their wet tracks, the rivulet, and each impact's splash."""
+
     def __init__(self, cam, mech, leaf):
         self.cam, self.mech, self.leaf = cam, mech, leaf
         fam = mech["fam"]
@@ -898,6 +955,9 @@ class Water:
         xc, zc = self.profiles[-1]
         self.crit = (xc, zc)
         self.necks = [S.neck_profile(xc, zc, k / 3) for k in (1, 2, 3)]
+        mf = W.pendant_family(0.00045)  # drops hanging off the margin: the edge is ~0.9 mm thick in water
+        self.m_vols = np.array([f[0] for f in mf])
+        self.m_profiles = [W.resample_profile(f[1], f[2], 120) for f in mf]
         # drops resting on the leaf (as the build placed them)
         path_p = np.array([S.local(np.array(u), np.array(v)) for b in mech["strikes"] for u, v in b["path"]])
         r = np.random.default_rng(6401)
@@ -908,30 +968,65 @@ class Water:
             u = float(r.uniform(0.2, 0.95))
             v = float(r.uniform(-0.85, 0.85))
             vol = (float(r.random()) ** 2.2) * 2.3e-9 + 0.03e-9
-            R = W.cap_radius(vol, S.THETA)
+            Rr = W.cap_radius(vol, S.THETA)
             pl = S.local(np.array(u), np.array(v))
-            if np.min(np.linalg.norm(path_p - pl, axis=1)) < R + 0.0015:
+            if np.min(np.linalg.norm(path_p - pl, axis=1)) < Rr + 0.0015:
                 continue
-            if np.linalg.norm(pl - S.local(np.array(S.TIP_U), np.array(0.0))) < 0.0045:
+            if np.linalg.norm(pl - S.local(np.array(S.TIP_U), np.array(0.0))) < 0.0055:
+                continue
+            if v < -0.8:  # the rivulet's track
                 continue
             self.resting.append((u, v, vol))
-        # spray from each strike: thrown off the leaf and falling, a fixed handful per strike
-        self.spray = []
+        # the rivulet: sample points along the lower edge, by arc length
+        us = np.linspace(*RIVULET_U, 600)
+        P = S.local(us, np.full_like(us, RIVULET_V))
+        sarc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+        step = 0.00028
+        self.riv = [(float(np.interp(sk, sarc, us)), float(sk)) for sk in np.arange(0, sarc[-1], step)]
+        self.riv_len = float(sarc[-1])
+        # each impact's splash (raindrops and canopy drips; not the drops forming on the edge)
+        self.splash = []
         for i, b in enumerate(mech["strikes"]):
+            if b["margin"]:
+                continue
             rng = np.random.default_rng(17 + i)
-            p, n = b["p_imp"], b["n_imp"]
-            downl = S.DOWN - S.DOWN.dot(n) * n
-            downl /= np.linalg.norm(downl)
-            cnt = int(26 * (b["r"] / 0.0011) ** 3 * (b["speed"] / S.RAIN_V))
-            for _ in range(cnt):
-                v0 = n * 0.55 + downl * 1.1 + rng.normal(0, 0.55, 3)
-                if v0 @ n < 0.05:
-                    v0 = v0 - (v0 @ n - 0.05) * n
-                self.spray.append((b["t_imp"], p + n * 0.0002 + rng.uniform(-0.0006, 0.0006, 3), v0, 0.00026 * (1 - 0.65 * rng.random())))
+            D = 2 * b["r"]
+            We = W.RHO * b["speed"] ** 2 * D / W.GAMMA
+            beta = min(0.9 * We**0.25, 5.5)  # how far the sheet spreads, in drop radii
+            t_max = 2.0 * D / b["speed"]  # it spreads in about this long
+            out = (1 - S.SPLASH_KEEP) * b["v_rain"]
+            radii = _lognormal_radii(rng, out, 0.00011 * (D / 0.0017), 0.45, 0.00004, 0.0003)
+            n, p = b["n_imp"], b["p_imp"]
+            down = S.DOWN - S.DOWN.dot(n) * n
+            down /= np.linalg.norm(down)
+            side = np.cross(n, down)
+            drops = []
+            for rr in radii:
+                while True:  # thrown out mostly downhill: the drop arrived with momentum that way
+                    phi = rng.uniform(-math.pi, math.pi)
+                    if rng.random() < (1 + 0.8 * math.cos(phi)) / 1.8:
+                        break
+                el = math.radians(rng.uniform(8, 35))
+                U = b["speed"] * rng.uniform(0.35, 1.0)
+                dirn = math.cos(el) * (math.cos(phi) * down + math.sin(phi) * side) + math.sin(el) * n
+                tau0 = rng.uniform(0.3, 1.2) * t_max
+                p0 = p + (math.cos(phi) * down + math.sin(phi) * side) * b["r"] * beta * 0.8 + n * rr
+                drops.append((tau0, p0, U * dirn, rr))
+            self.splash.append(dict(b=b, beta=beta, t_max=t_max, drops=drops))
+
+    def surf(self, u, v, R):
+        """Point, normal (camera side), downhill and across on the leaf as it hangs now."""
+        _, n0, _, _ = S.frame_at(u, v)
+        P = S.H + R @ S.local(np.array(u), np.array(v))
+        n = R @ (S.R0.T @ n0)
+        if n[2] < 0:
+            n = -n
+        down = S.DOWN - S.DOWN.dot(n) * n
+        down = down / (np.linalg.norm(down) + 1e-12)
+        return P, n, down, np.cross(n, down)
 
     def hang(self, t):
-        R = self.leaf.R(t)
-        return S.H + R @ S.local(np.array(S.TIP_U), np.array(0.0))
+        return S.H + self.leaf.R(t) @ S.local(np.array(S.TIP_U), np.array(0.0))
 
     def profile(self, t):
         m = self.mech
@@ -943,52 +1038,98 @@ class Water:
             f = x - i
             a, b = stages[i], stages[i + 1]
             return a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f
-        vol = m["pendant_v"](t)
-        x = float(np.clip(np.interp(vol, self.vols, np.arange(len(self.vols))), 0, len(self.vols) - 1))
-        i = min(int(x), len(self.vols) - 2)
+        return self._interp(m["pendant_v"](t), self.vols, self.profiles)
+
+    @staticmethod
+    def _interp(vol, vols, profiles):
+        if vol <= vols[0]:  # smaller than the smallest hanging shape: that shape, scaled down
+            k = (vol / vols[0]) ** (1 / 3)
+            return profiles[0][0] * k, profiles[0][1] * k
+        x = float(np.clip(np.interp(vol, vols, np.arange(len(vols))), 0, len(vols) - 1))
+        i = min(int(x), len(vols) - 2)
         f = x - i
-        a, b = self.profiles[i], self.profiles[i + 1]
+        a, b = profiles[i], profiles[i + 1]
         return a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f
 
-    def draw(self, t, cv, E, leaf_img):
+    def draw(self, t, cv, E, leaf_img, leaf_a):
         cam, m = self.cam, self.mech
         R = self.leaf.R(t)
         tl = t % S.LOOP_P
-        shutter = [t + S.SHUTTER / S.FPSP * k / 5 for k in range(6)]
+        sh = S.SHUTTER / S.FPSP
+        shutter = [t + sh * k / 3 for k in range(4)]
 
-        def on_leaf(u, v, vol, stretch=1.0):
-            p_l = S.local(np.array(u), np.array(v))
-            _, n0, pu, pv = S.frame_at(u, v)
-            P = S.H + R @ p_l
-            n = R @ (S.R0.T @ n0)
-            if n[2] < 0:
-                n = -n
-            down = S.DOWN - S.DOWN.dot(n) * n
-            down = down / (np.linalg.norm(down) + 1e-12)
-            side = np.cross(n, down)
+        def cap(u, v, axes, lift=0.0, shift=0.0):
+            P, n, down, side = self.surf(u, v, R)
+            c = P + n * lift + down * shift
+            ellipsoid(cv, cam, E, c, axes, np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(P, n))
+
+        def bead(u, v, vol, stretch=1.0):
             Rc = W.cap_radius(vol, S.THETA)
-            c = P + n * (Rc * -math.cos(S.THETA))
-            frame_R = np.stack([down, side, n], 1)
-            ellipsoid(cv, cam, E, c, (Rc * stretch, Rc / math.sqrt(stretch), Rc), frame_R, leaf_img=leaf_img, leaf_plane=(P, n))
+            cap(u, v, (Rc * stretch, Rc / math.sqrt(stretch), Rc), lift=-Rc * math.cos(S.THETA))
 
         for u, v, vol in self.resting:
-            on_leaf(u, v, vol)
-        for b in m["strikes"]:
-            s_ = m["bead_s"](b, tl)
-            if s_ is not None:
-                k = min(int(np.searchsorted(b["s_at"], s_)), len(b["path"]) - 1)
-                u, v = b["path"][k]
-                sp = float(np.interp(tl - b["t_imp"] + 0.02, b["ts"], b["ss"]) - np.interp(tl - b["t_imp"], b["ts"], b["ss"])) / 0.02
-                on_leaf(u, v, b["v"], 1 + min(sp / 0.05, 1) * 0.18)
-            # the drop arriving: visible for the three frames before it lands
+            bead(u, v, vol)
+        # the rivulet down the lower edge, bulges running down it
+        for u, sk in self.riv:
+            ph = (sk / BULGE_L - BULGE_C * tl / BULGE_L) % 1.0
+            bulge = math.exp(-((ph - 0.5) / 0.16) ** 2)
+            w = RIVULET_W * (1 + 0.9 * bulge)
+            h = RIVULET_H * (1 + 1.6 * bulge)
+            cap(u, RIVULET_V, (0.00022, w / 2, h))
+        # impacts: the drop arriving, its sheet spreading and pulling back, its droplets
+        for sp in self.splash:
+            b = sp["b"]
             dt = b["t_imp"] - tl
             if 0 < dt < 3 / S.FPSP:
                 cs = [b["p_imp"] - S.DOWN * b["speed"] * (b["t_imp"] - ts_) + b["n_imp"] * b["r"] for ts_ in shutter if ts_ < b["t_imp"]]
                 if cs:
                     ellipsoid(cv, cam, E, cs[0], (b["r"],) * 3, np.eye(3), blur=cs)
-        # the hanging drop
+            tau = (tl + sh / 2 - b["t_imp"]) % S.LOOP_P
+            t_rec = 0.008
+            if tau < t_rec:
+                u0, v0 = b["path"][0]
+                rb = W.cap_radius(b["v"], S.THETA)
+                if tau < sp["t_max"]:
+                    Rs = b["r"] * sp["beta"] * math.sqrt(tau / sp["t_max"])
+                else:
+                    Rs = rb + (b["r"] * sp["beta"] - rb) * (1 - (tau - sp["t_max"]) / (t_rec - sp["t_max"])) ** 2
+                Rs = max(Rs, 0.3 * b["r"])
+                h = max(1.6 * b["v"] / (math.pi * Rs * Rs), 0.00005)
+                cap(u0, v0, (Rs * 1.25, Rs, min(h, Rs)), shift=0.25 * Rs)
+            for tau0, p0, vel, rr in sp["drops"]:
+                cs = []
+                for ts_ in shutter:
+                    tt = (ts_ - b["t_imp"]) % S.LOOP_P - tau0
+                    if 0 <= tt < 24 / S.FPSP:
+                        q = p0 + vel * tt + 0.5 * tt * tt * W.G * S.DOWN
+                        if (q - b["p_imp"]) @ b["n_imp"] > 0 and np.linalg.norm(q - b["p_imp"]) < 0.05:
+                            cs.append(q)
+                if cs:
+                    ellipsoid(cv, cam, E, cs[0], (rr,) * 3, np.eye(3), blur=cs if len(cs) > 1 else None)
+        # beads on their wet tracks; drops forming on the edge, then running down it
+        for b in m["strikes"]:
+            if b["margin"]:
+                since_g = (tl - (b["t_imp"] - b["grow"])) % S.LOOP_P
+                if since_g < b["grow"]:
+                    vol = b["v"] * (since_g / b["grow"]) ** 1.1
+                    P, n, down, side = self.surf(*b["path"][0], R)
+                    prof = self._interp(vol, self.m_vols, self.m_profiles)
+                    pendant(cv, cam, E, P, prof, leaf_img)
+            s_ = m["bead_s"](b, tl)
+            if s_ is not None and not (not b["margin"] and (tl - b["t_imp"]) % S.LOOP_P < 0.008):
+                k = min(int(np.searchsorted(b["s_at"], s_)), len(b["path"]) - 1)
+                u, v = b["path"][k]
+                spd = float(np.interp(tl - b["t_imp"] + 0.02, b["ts"], b["ss"]) - np.interp(tl - b["t_imp"], b["ts"], b["ss"])) / 0.02
+                bead(u, v, b["v"], 1 + min(spd / 0.05, 1) * 0.25)
+        # the hanging drop: wobbling as each bead joins it, ringing back after it lets go
         contact = self.hang(t)
-        sc = (1.0, 1.0)
+        sx, sy = 1.0, 1.0
+        vol_now = m["pendant_v"](tl)
+        for b in m["strikes"]:
+            sm = (tl - b["t_merge"]) % S.LOOP_P
+            if sm < 0.1:
+                a = 0.6 * b["v"] / vol_now * math.exp(-sm / 0.03) * math.cos(2 * math.pi * 45 * sm)
+                sx, sy = sx * (1 - a / 2), sy * (1 + a)
         since = (tl - m["t_b"]) % S.LOOP_P
         rings = [(1.12, 0.74), (0.93, 1.12), (1.04, 0.95), (0.99, 1.02), (1, 1)]
         if since < 5 / S.FPSP:
@@ -996,9 +1137,9 @@ class Water:
             i = int(k)
             a_, b_ = ((1, 1) if i == 0 else rings[i - 1]), rings[min(i, 4)]
             f = k - i
-            sc = (a_[0] * (1 - f) + b_[0] * f, a_[1] * (1 - f) + b_[1] * f)
-        pendant(cv, cam, E, contact, self.profile(t), leaf_img, sc)
-        # the falling drop and its satellite
+            sx, sy = sx * (a_[0] * (1 - f) + b_[0] * f), sy * (a_[1] * (1 - f) + b_[1] * f)
+        pendant(cv, cam, E, contact, self.profile(t), leaf_img, (sx, sy), inner=(leaf_img, leaf_a), neck=(0.0016, 0.00025))
+        # the drop that fell, and its satellite
         if since < 16 / S.FPSP:
             xc, zc = self.crit
             end = S.neck_profile(xc, zc, 1.0)
@@ -1009,30 +1150,16 @@ class Water:
             p0 = hb + np.array([0, apex_y + r_fall * 1.15, 0])
             v_tip = (self.hang(tb + 0.005) - self.hang(tb - 0.005)) / 0.01
             v0 = v_tip + S.DOWN * S.NECK_A * m["neck"]
-            cs = []
-            for ts_ in shutter:
-                tt = (ts_ - tb) % S.LOOP_P
-                if tt < 16 / S.FPSP:
-                    cs.append(p0 + v0 * tt + 0.5 * tt * tt * W.G * S.DOWN)
-            tt = since
-            e = 0.28 * math.exp(-tt * 40) * math.cos(2 * math.pi * 62 * tt)
+            cs = [p0 + v0 * tt + 0.5 * tt * tt * W.G * S.DOWN for tt in ((ts_ - tb) % S.LOOP_P for ts_ in shutter) if tt < 16 / S.FPSP]
+            e = 0.28 * math.exp(-since * 40) * math.cos(2 * math.pi * 62 * since)
             if cs:
                 ellipsoid(cv, cam, E, cs[0], (r_fall / math.sqrt(1 + e), r_fall * (1 + e), r_fall / math.sqrt(1 + e)), np.eye(3), blur=cs)
             neck_y = float(np.interp(0.55, (end[1] - end[1][0]) / (end[1][-1] - end[1][0]), end[1])) - zc[-1]
             s0 = hb + np.array([0, neck_y, 0])
             vs = v_tip + S.DOWN * 0.6 * S.NECK_A * m["neck"]
-            cs = [s0 + vs * ((ts_ - tb) % S.LOOP_P) + 0.5 * ((ts_ - tb) % S.LOOP_P) ** 2 * W.G * S.DOWN for ts_ in shutter if (ts_ - tb) % S.LOOP_P < 16 / S.FPSP]
+            cs = [s0 + vs * tt + 0.5 * tt * tt * W.G * S.DOWN for tt in ((ts_ - tb) % S.LOOP_P for ts_ in shutter) if tt < 16 / S.FPSP]
             if cs:
                 ellipsoid(cv, cam, E, cs[0], (0.0003,) * 3, np.eye(3), blur=cs)
-        # spray
-        for t_imp, p0, v0, rr in self.spray:
-            cs = []
-            for ts_ in shutter:
-                tt = (ts_ - t_imp) % S.LOOP_P
-                if tt < 40 / S.FPSP:
-                    cs.append(p0 + v0 * tt + 0.5 * tt * tt * W.G * S.DOWN)
-            if cs:
-                ellipsoid(cv, cam, E, cs[0], (rr,) * 3, np.eye(3), blur=cs)
 
 
 # ---------------------------------------------------------------- rain
@@ -1150,7 +1277,7 @@ class Shot:
         lrgb, la, ld = self.leaf.shade(t)
         leaf_img = lrgb / np.maximum(la, 1e-6)[..., None]
         cv = Canvas(cam)
-        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32))
+        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32))
         wrgb, wa = cv.down()
         rgb = lrgb * (1 - wa[..., None]) + wrgb
         a = la * (1 - wa) + wa
@@ -1170,22 +1297,23 @@ def write_exr(path, img):
 
 def main(argv):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--still", type=int)
+    ap.add_argument("--still", help="a frame, or several: 11,12,130")
     ap.add_argument("--frames")
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--out-dir")
     a = ap.parse_args(argv)
     shot = Shot(a.scale)
     if a.still is not None:
-        t0 = time.time()
-        img = shot.frame(a.still)
-        raw = SHOT / "raw" / f"f{a.still:04d}.exr"
-        write_exr(raw, img)
         from . import photocraft as P
 
-        dst = SHOT / f"still_{a.still:04d}.png"
-        P.develop(a.still, force=True, raw=raw.parent, dst=dst, width=shot.cam.w)
-        print(f"frame {a.still} in {time.time() - t0:.1f}s -> {dst}", flush=True)
+        for fi in map(int, a.still.split(",")):
+            t0 = time.time()
+            img = shot.frame(fi)
+            raw = SHOT / "raw" / f"f{fi:04d}.exr"
+            write_exr(raw, img)
+            dst = SHOT / f"still_{fi:04d}.png"
+            P.develop(fi, force=True, raw=raw.parent, dst=dst, width=shot.cam.w)
+            print(f"frame {fi} in {time.time() - t0:.1f}s -> {dst}", flush=True)
     if a.frames:
         a0, a1 = map(int, a.frames.split(":"))
         out = Path(a.out_dir) if a.out_dir else RAW
