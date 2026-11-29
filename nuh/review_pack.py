@@ -81,7 +81,7 @@ def main(argv):
     all_impacts = [(i, b) for i, b in enumerate(mech["strikes"]) if not b["margin"]]
     all_edges = [(i, b) for i, b in enumerate(mech["strikes"]) if b["margin"]]
     # the stills show one of each kind (a raindrop, a canopy drip, an edge drop): ~25 frames, ~4 min
-    impacts = [next(x for x in all_impacts if not x[1]["canopy"]), next(x for x in all_impacts if x[1]["canopy"])]
+    impacts = all_impacts
     edges = all_edges
     fb = int(np.floor(mech["t_b"] * S.FPSP))
     fc = int(math.ceil(mech["t_c"] * S.FPSP - 1e-9))  # the first frame past critical
@@ -100,7 +100,7 @@ def main(argv):
     )
 
     # full-resolution frames for every still
-    DROP = [-60, -30, -12, "c0", "c1", 0, 1, 2, 6]  # around the pinch-off fb ("cN": fc + N)
+    DROP = [-60, -40, -20, -8, "c0", "c1", 0, 1, 2, 4, 6]  # around the pinch-off fb ("cN": fc + N)
     drop_seq = [((fc + int(k[1:])) if isinstance(k, str) else (fb + k)) % L for k in DROP]
     IMP = (0, 1, 2, 4)  # the frame it lands in, then the splash
     merges = sorted({f(b["t_merge"]) for b in mech["strikes"]})

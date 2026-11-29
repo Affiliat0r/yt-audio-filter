@@ -27,3 +27,12 @@ Bugs: 24-frame background repeat; tip triangle; ghost half-disc; physics.txt eve
 4. Hanging drop: still a ball (needs aspect ≥1.25), pale wedge on the tip, neck in one frame only, remnant static, falling drop 1.7:1 oblate.
 5. Rivulet/transport legibility: constant-width stroke, beads invisible en route, no merge wobble.
 Bugs: timeline "critical" frame vs volumes; edge-drop grow time in screen s; budget sources unexplained; raindrop swing 7–8x too small vs momentum; pack lacks clip.mp4 (by design, --no-clip).
+| 3 | 2026-11-29 | **4.2** | 5 | 3 | 4 | 6 | 4 | 4 | 3 | 5 |
+
+### Round 3 — top fixes (critic)
+1. Make transport visible: beads as 24–36 px domes with dark rim and highlight, seen travelling at their speeds; fading wet trails; a continuous margin rivulet with a running specular line ending in the tip sheath; merges step the drop up.
+2. Make it night: right half is a near-white wash (luma 212), reads as overcast day; sky should be low-key. (Moon size kept by the owner's instruction.)
+3. Impacts: sheet stretched downslope, darker and glossy; a visible ~24 px bead at the site after; show raindrop 2's impact (missing from the pack).
+4. Hanging drop: still a ball with a pale opaque patch on the tip; thread a uniform cylinder (should be a cone thinnest at the drop end); remnant recoil not visible; dark marble interior; "bone" highlight.
+5. Rain: boils instead of falling (should persist 5–10 frames); none over the sky.
+Bugs: tip patch; glints pop (20–35 % persist); pack lacks impact_2 and frames f104–f122; leaf state not quite periodic (0.031 deg).

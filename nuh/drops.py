@@ -174,7 +174,7 @@ def slide(path_len, along_g, start_speed, hyst, drag, dt=1e-4, t_max=6.0):
 # ---------------------------------------------------------------- the leaf on its stalk
 
 
-def swing(times, inertia, freq, zeta, torque, kicks, loops=4):
+def swing(times, inertia, freq, zeta, torque, kicks, loops=14):
     """theta(t) of a damped torsional spring over one loop of length
     times[-1], driven by torque(t) (periodic, N m) and angular-momentum kicks
     [(t, N m s)]. Several loops are run so the start-up dies away and the
