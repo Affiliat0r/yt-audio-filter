@@ -121,3 +121,8 @@ Shared top fixes: (1) the impact sheet's outline runs off the leaf into the air 
 
 Round 18 two-review mean **5.05** (round 16: 5.1): a tie, kept.
 Shared top fixes: (1) beads as lenses, wet trails, a moving rivulet (the margin glint is a fixed line); bead 2 drawn past the leaf's outline (f126–f130); small beads sliding 10–17 mm contradicts their pinning; (2) impact: filled lamella with a thick rim, one-sided downslope; the canopy drip's sheet is larger than raindrop 0's although its normal Weber number is a third (the reach used the total speed); more droplets from raindrop 0; the kept beads at f16–f17; (3) moon size and a night exposure; (4) the tip shows as an upturned knob or thumb beside the drop (the blade slab reaches past the acuminate tip), a fat upper bulb at f132, no remnant wobble; (5) rain contrast ~2.6 levels, none over the dark left half.
+| 19 (A) | 2026-11-29 | 4.95 | 6 | 4 | 4 | 6 | 5 | 5 | 4 | 6 |
+| 19 (B) | 2026-11-29 | 5.0 | 6 | 4 | 4 | 6 | 4 | 6 | 3 | 7 |
+
+Round 19 two-review mean **4.975** (round 18: 5.05): a tie, kept.
+Shared top fixes: (1) beads legible as lenses, wet tracks, a continuous rivulet; (2) impacts: a filled lamella with a thick rim, ejecta fanned downslope (raindrop 0 still throws upslope), the along-leaf momentum carried by the deposited water; (3) rain that reads as rain over the bright sky, near-field and in-focus drops; (4) moon size, a stated light; (5) necking as two spheres at f132–f133, the merge and the neck in the same frame; a dark lobe over the tip; a ghost second rim outside the drop's lower edge (f0, f114, f133, f134). Also: strikes 0 and 1 show no kick on the measured edge.
