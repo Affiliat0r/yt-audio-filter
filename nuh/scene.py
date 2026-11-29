@@ -121,7 +121,7 @@ TIP_PX = (1185, 650)  # where the tip sits in the frame
 MOON_PX = (1560, 395)  # the moon, up and to the right of the tip
 MOON_DEG = 7.0  # its apparent size
 MOONLIGHT = 1.2  # the moon's light on the leaf (sun lamp, W/m2): low, as at night
-MOON_STRENGTH = 0.42  # its brightness: below clipping, so its face keeps its detail
+MOON_STRENGTH = 0.34  # its brightness: below clipping, so its face keeps its detail; a night sky
 CLOUD_BAND = (0.2, -0.6, -12.0)  # a band of cloud across the moon: strength, offset (moon radii), angle (deg)
 CLOUD_OFFSET = (3.1, 1.7, 0.0)  # moves the cloud pattern; chosen so a cloud edge crosses the moon
 FSTOP = 22.0  # stopped well down, as macro often is: the moon and clouds keep their shapes
@@ -162,7 +162,7 @@ RAIN_V = terminal_velocity(RAIN_D)  # the background rain's speed
 # crosses the frame in two or three frames and flashes. Each drop glows evenly (no refraction
 # glints, which change shape every frame), cool white, and the develop sets how strong it reads.
 RAIN_NEAR, RAIN_FAR = 2.5, 6.0  # metres behind the leaf
-RAIN_BASE = 0.3  # a drop's glow away from the moon, against its glow in line with it
+RAIN_BASE = 0.12  # a drop's glow away from the moon, against its glow in line with it (forward scattering)
 SPLASH_KEEP = 0.6  # share left on the leaf by a raindrop that splashes hard (splash_keep sets each)
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
 LEAF_FREQ = 1.8  # Hz, the leaf swinging on its stalk
@@ -182,7 +182,7 @@ STRIKES = [
     # a drop forming on the lower edge, fed by the rivulet that runs down it: it hangs off the
     # margin and swells for `grow` frames, until its weight along the edge beats what pins it and
     # it slides (frame) down the edge to the tip. Too small to fall off on its own (Bond 0.07).
-    dict(frame=130, uv=(0.86, -0.95), r=0.00065, v=0.0, margin=True, grow=120),
+    dict(frame=100, uv=(0.86, -0.95), r=0.00065, v=0.0, margin=True, grow=120),
 ]
 RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy") and not sk.get("margin"))
 
@@ -334,7 +334,10 @@ def strike_slide(uv, v_bead, seed, wet=False):
         i = int(k) % 399
         f = k - int(k)
         nz = veins[i] * (1 - f) + veins[i + 1] * f
-        base = np.interp(s, s_at, 5.2 - 1.9 * on_edge) * (WET_HYST if wet else 1.0)
+        # pinning is a force along the contact line (~V^1/3), weight goes as V: per unit mass it falls
+        # as V^-2/3, so a big bead slides more freely than a small one
+        size = (v_bead / 3e-9) ** (-2 / 3)
+        base = np.interp(s, s_at, 5.2 - 1.9 * on_edge) * (WET_HYST if wet else 1.0) * size
         return min(base * (1 + 0.32 * nz), 0.8 * along_g(s))
 
     us = np.array([u for u, _ in path])

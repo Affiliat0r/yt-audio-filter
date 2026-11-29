@@ -292,7 +292,7 @@ def far_plate(cam, k=1.0, moon=True):
     rr_ = np.hypot(ox - mxy[0], oy - mxy[1]) * w_
     glow = 0.45 / (1 + (rr_ / 50.0) ** 2) + 0.55 / (1 + (rr_ / 8.0) ** 2)
     lit = np.clip((dens * (1 - dens) * 5 + 0.3) * glow, 0, 1)
-    lo_c, hi_c = np.array([0.006, 0.008, 0.013], np.float32), np.array([0.16, 0.18, 0.23], np.float32)  # moonlit cloud, night-dim
+    lo_c, hi_c = np.array([0.006, 0.008, 0.013], np.float32), np.array([0.11, 0.125, 0.16], np.float32)  # moonlit cloud, night-dim
     col = lo_c + (hi_c - lo_c) * lit[..., None]
     cov = (0.93 * dens)[..., None]
     img = img * (1 - cov) + col * cov
@@ -690,7 +690,7 @@ class Leaf:
         front = smp(self.tex["front"])
         trans = smp(self.tex["trans"])
         wet = smp(self.wet_at(t))[:, 0]
-        front = front * (1 - 0.35 * wet)[:, None]
+        front = front * (1 - 0.5 * wet)[:, None]
         hu, hv = smp(self.hu.astype(np.float32))[:, 0], smp(self.hv.astype(np.float32))[:, 0]
         gx = (uu * 511).astype(np.float32).reshape(-1, 1)
         gy = ((vv + 1) / 2 * 255).astype(np.float32).reshape(-1, 1)
@@ -803,8 +803,16 @@ def surface_colour(D, n, exit_fn, E, cam, leaf_img=None, leaf_plane=None):
         # the leaf under the cap: the cap is a lens over a backlit, translucent leaf and gathers its
         # light (as bright as the Cycles stills show it); toward the rim the ray meets the leaf at a
         # glancing angle far from where it entered, and sees it darker
-        glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1) if leaf_plane is not None else np.full(int(on_leaf.sum()), 0.85)
-        tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * (1.0 + 0.6 * glance)[..., None]
+        if leaf_plane is not None:
+            # toward the rim a ray meets the leaf ever more glancingly, far from where it entered: the
+            # leaf there is seen darker (the cap's dark ring); relative to the bead's own view angle
+            glance = np.clip(-np.sum(t1[on_leaf] * leaf_plane[1], -1), 0, 1)
+            cosv = np.clip(np.abs(np.sum(D[on_leaf] * leaf_plane[1], -1)), 0.15, 1)
+            g_rel = np.clip(glance / cosv, 0, 1)
+            fac = 0.3 + 0.95 * g_rel**1.5
+        else:
+            fac = np.full(int(on_leaf.sum()), 0.85)
+        tr[on_leaf] = _leaf_at(QL[on_leaf], cam, leaf_img) * fac[..., None]
     return F * refl + (1 - F) * tr
 
 
@@ -1011,8 +1019,8 @@ def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0), inner=None
 
 RIVULET_U = (0.55, S.MERGE_U)  # the rivulet down the lower edge, from the top of the frame to the drop
 RIVULET_V = -0.95
-RIVULET_W = 0.0006  # its width (m) where it is thin; bulges run down it
-RIVULET_H = 0.00009
+RIVULET_W = 0.0008  # its width (m) where it is thin; bulges run down it
+RIVULET_H = 0.00013
 BULGE_L = 0.0025  # bulge spacing (m): a whole number of them pass in one loop, so it loops
 BULGE_C = 0.03  # m/s down the edge
 
@@ -1339,7 +1347,8 @@ class Water:
             side = np.cross(n, down)
             drops = []
             phis = (np.arange(nf) + rng.uniform(0, 1)) / nf * 2 * math.pi
-            w = 1 + 0.8 * np.cos(phis)  # more downhill: the drop arrived moving that way
+            # an oblique drop throws its splash downstream: the upstream rim stays low and sheds nothing
+            w = np.clip(np.cos(phis) + 0.25, 0, None)
             vols = out_v * w / w.sum()
             vols = vols * np.exp(rng.normal(0, 0.5, nf))  # fingers break unevenly
             vols = vols * (out_v / vols.sum()) if out_v > 0 else vols * 0
@@ -1430,49 +1439,35 @@ class Water:
             t_rec = 0.008
             if tau < t_rec:
                 # the sheet spreading over the leaf, stretched downstream by the drop's slant, its rim
-                # thick and bright, fingering on the downstream side; then pulling back into the bead
+                # thick (it gathers the sheet's edge) and fingering on the downstream side; then
+                # pulling back into the bead. One body of water, cut by the leaf.
                 Rs = b["r"] * sp["beta"] * math.sqrt(min(tau, sp["t_max"]) / sp["t_max"])
                 if tau > sp["t_max"]:
                     Rs = rb + (b["r"] * sp["beta"] - rb) * (1 - (tau - sp["t_max"]) / (t_rec - sp["t_max"])) ** 2
                 Rs = max(Rs, 0.3 * b["r"])
                 el = sp["elong"]
                 cen = p + down * Rs * (el - 1) * 0.6
-                h_sheet = min(max(0.6 * b["v"] / (math.pi * Rs * Rs * el), 0.00003), Rs)
-                ellipsoid(cv, cam, E, cen + n * 0.00001, (Rs * el, Rs, h_sheet), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
-                # the rim gathers the sheet's edge: its thickness ~ the drop's radius over sqrt(We) (Taylor-Culick rim)
-                rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00005, 0.00016))
-                for k in range(48):
-                    a_ = 2 * math.pi * k / 48
-                    q = cen + down * math.cos(a_) * Rs * el + side * math.sin(a_) * Rs
-                    ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (rim_r * 1.6, rim_r * 1.6, rim_r), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
-                for phi in sp["phis"]:
-                    if math.cos(phi) > 0.2:  # fingers, downstream
-                        radial = math.cos(phi) * down + math.sin(phi) * side
-                        q = cen + down * math.cos(phi) * Rs * el + side * math.sin(phi) * Rs + radial * rim_r * 2
-                        ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
-            t_crown = 8 * sp["t_max"]
-            if 0.3 * sp["t_max"] < tau < t_crown and sp["crown"] > 0.2:
-                # the crown: the sheet's rim lifts off the leaf as a thin wall leaning out, rising then
-                # breaking up from its top, which beads into the fingers that throw the droplets
-                g = (tau - 0.3 * sp["t_max"]) / (t_crown - 0.3 * sp["t_max"])
-                Rc = b["r"] * sp["beta"] * (0.85 + 0.25 * g)
-                Hc = sp["crown"] * b["r"] * 1.6 * math.sin(math.pi * min(g / 0.6, 1) * 0.5) * (1 - max(g - 0.6, 0) / 0.4 * 0.7)
-                lean = math.radians(35)
-                M = 72
-                for k in range(M):
-                    a_ = 2 * math.pi * k / M
-                    radial = math.cos(a_) * down + math.sin(a_) * side
-                    tang = -math.sin(a_) * down + math.cos(a_) * side
-                    up = math.cos(lean) * n + math.sin(lean) * radial
-                    thick_dir = np.cross(tang, up)
-                    centre = p + radial * Rc + up * Hc * 0.5
-                    ellipsoid(cv, cam, E, centre, (2 * math.pi * Rc / M * 0.9, 0.00003, Hc * 0.5), np.stack([tang, thick_dir, up], 1),
-                              leaf_img=leaf_img, leaf_plane=(p, n))
-                if g < 0.8:
-                    for phi in sp["phis"]:
-                        radial = math.cos(phi) * down + math.sin(phi) * side
-                        up = math.cos(lean) * n + math.sin(lean) * radial
-                        ellipsoid(cv, cam, E, p + radial * Rc + up * Hc, (b["r"] * 0.09,) * 3, np.eye(3))
+                h_sheet = float(np.clip(0.5 * b["v"] / (math.pi * Rs * Rs * el), 0.00003, 0.0004))
+                rim_r = float(np.clip(b["r"] / math.sqrt(sp["We"]) * 3, 0.00006, 0.00016))
+                phis_f = np.array([ph for ph in sp["phis"] if math.cos(ph) > 0.1])
+                Bm = np.stack([down, side, n])
+
+                def f_sheet(Q, cen=cen, Rs=Rs, el=el, h=h_sheet, rr=rim_r, phis_f=phis_f, Bm=Bm):
+                    l = (Q - cen) @ Bm.T
+                    x, y, z = l[..., 0], l[..., 1], l[..., 2]
+                    e = np.sqrt((x / (Rs * el)) ** 2 + (y / Rs) ** 2) + 1e-12
+                    phi = np.arctan2(y / Rs, x / (Rs * el))
+                    fing = np.zeros_like(e)
+                    for ph in phis_f:
+                        fing += np.exp(-(((phi - ph + math.pi) % (2 * math.pi) - math.pi) / 0.09) ** 2) * math.cos(ph)
+                    reach = 1 + 0.18 * fing  # the fingers run out ahead of the rim
+                    d_edge = (e - reach) * Rs
+                    sheet = np.maximum(np.abs(z - h / 2) - h / 2, d_edge)
+                    rim = np.sqrt(d_edge**2 + (z - rr) ** 2) - rr * (1 + 0.5 * fing)
+                    return np.maximum(smin(sheet, rim, rr * 0.8), -z)
+
+                rbound = Rs * el * 1.3 + 3 * rim_r
+                implicit(cv, cam, E, f_sheet, cen + n * rim_r, rbound, leaf_img, solid=lambda Q, cen=cen, n=n: (Q - cen) @ n < 0)
             for tau0, p0, vel, rr in sp["drops"]:
                 cs = []
                 for ts_ in shutter:
@@ -1524,7 +1519,7 @@ class Water:
                 xi = np.clip((y_top - Q[..., 1]) / L_th, 0, 1)
                 h = self._thread(xi, tau_b)
                 ft = np.hypot(Q[..., 0] - cb[0], Q[..., 2] - cb[2]) - h
-                ft = np.where((Q[..., 1] <= y_top) & (Q[..., 1] >= y_bot - 0.3 * rbulb), ft, 1.0)
+                ft = np.where((Q[..., 1] <= y_top + 0.0009) & (Q[..., 1] >= y_bot - 0.3 * rbulb), ft, 1.0)  # runs up into what stays: no collar
                 # water joins water with a fillet (surface tension rounds every corner): smooth union
                 return smin(smin(f_top(Q), ft, 0.0004), fb, 0.0003 * min(1.0, tau_b / 0.01))
 
@@ -1546,7 +1541,7 @@ class Water:
                 # damped by the contact line over a few cycles
                 r_rest = (3 * m["v_rest"] / (4 * math.pi)) ** (1 / 3)
                 f2 = math.sqrt(8 * W.GAMMA / (W.RHO * r_rest**3)) / (2 * math.pi)
-                a = 0.35 * math.exp(-since / 0.04) * math.cos(2 * math.pi * f2 * since)
+                a = 0.45 * math.exp(-since / 0.06) * math.cos(2 * math.pi * f2 * since)
                 sx, sy = sx * (1 + a / 2), sy * (1 - a)
                 off = off + np.array([0, 0.0004 * math.exp(-since / 0.025) * math.cos(2 * math.pi * f2 * since * 0.5), 0])
             k = self.tip.pick(vol)

@@ -36,3 +36,12 @@ Bugs: timeline "critical" frame vs volumes; edge-drop grow time in screen s; bud
 4. Hanging drop: still a ball with a pale opaque patch on the tip; thread a uniform cylinder (should be a cone thinnest at the drop end); remnant recoil not visible; dark marble interior; "bone" highlight.
 5. Rain: boils instead of falling (should persist 5–10 frames); none over the sky.
 Bugs: tip patch; glints pop (20–35 % persist); pack lacks impact_2 and frames f104–f122; leaf state not quite periodic (0.031 deg).
+| 4 | 2026-11-29 | **5.2** | 6 | 4 | 4 | 6 | 5 | 6 | 5 | 6 |
+
+### Round 4 — top fixes (critic)
+1. Water on the leaf as water: beads at true size (24–36 px) with dark rim, inverted-sky crescent, steady specular; margin rivulet a continuous 5–9 px band with meniscus and wet track; beads seen travelling to each merge.
+2. Impacts: continuous lamella with bright rim breaking into 4–10 fingers, asymmetric downslope (not stamped discs); ejecta airborne, downslope; retained bead visible next frame; arriving drop when in frame.
+3. Pinch-off: smooth neck (no flat collar at f133); residual must recoil and ring (identical f135–f140); merges set off oscillation.
+4. Night: sky below ~140/255, leaf rim-lit; drop speculars placed by the moon's position (now dead centre). (Moon size kept by the owner's instruction.)
+5. Rain coherent: discs must advect downward 70–200 px/frame, not boil; faint discs over the sky; steady glints.
+Bugs: stamped-disc sheets; bokeh regenerated per frame; defocused wet-spot discs on the in-focus leaf; centred clipped specular in every drop; impact crop labels off by one; larger bead slides slower than small ones.

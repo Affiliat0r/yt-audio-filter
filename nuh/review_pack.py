@@ -137,8 +137,8 @@ def main(argv):
     # impacts, 1:1
     for i, b in impacts:
         x, y = at(b["p_imp"])
-        fi0 = int(np.floor(b["t_imp"] * S.FPSP))
-        tiles = [label(crop(rd(fi0 + k), x, y, 360), f"f{(fi0 + k) % L} ({k:+d} from impact)") for k in IMP]
+        fi0 = int(np.floor(b["t_imp"] * S.FPSP))  # its exposure is just before the landing
+        tiles = [label(crop(rd(fi0 + k), x, y, 360), "f%d (%s)" % ((fi0 + k) % L, "just before landing" if k == 0 else f"{k - 0.8 + 1e-9:.1f} frame after landing")) for k in IMP]
         cv2.imwrite(str(out / f"impact_{i}.jpg"), grid(tiles, 4), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # rivulet: the lower edge
     us = np.linspace(*T.RIVULET_U, 9)
