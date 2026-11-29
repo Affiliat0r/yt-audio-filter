@@ -173,6 +173,16 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - No dead thirds; the brightest thing serves the subject.
 - For Elif-Ba: right-to-left camera travel, as Arabic is read; the sky behind
   letters empty; light rather than decoration for emphasis (a halo, a bounce).
+- **Text over a film must leave the subject's action clear.** Find where the
+  events happen (a contact sheet over one cycle) before placing text, and keep
+  the block out of that region on every frame, the longest line included.
+  Centred and low is what the owner wants: one line of Arabic per ayah (a long
+  one set smaller, never wrapped), the translation under it. Moving the text
+  into a side column was rejected; a divider line between Arabic and
+  translation was rejected as clutter.
+- **Premium text is timing, not decoration:** words that light up as they are
+  recited (dimmed until then) and a soft rise-in carry it; one gold accent
+  (the ayah-number ornament) is enough.
 
 ## 9. Publishing
 
@@ -202,6 +212,10 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
   crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
   720p, and keep the master on disk for upload.
+- **On the PC, `SendUserFile` is capped at 30 MiB**, and the owner did not always
+  see what it sent ("where can I see it?"). Send a 45 s 720p crf 23 preview
+  (~6 MiB), *and* open the full render in their player (`Start-Process <mp4>`)
+  with its path in the reply.
 
 ## 10. Checklist before the owner sees anything
 
@@ -258,6 +272,19 @@ The rendering bugs that cost most, with their fixes:
 | Drops darker than the moon behind | refraction of a moonless sky | refract the frame's own plate |
 | Canopy drip outspread a raindrop | sheet sized by the total Weber number | the normal one, stretched by the tangential speed |
 | Moon reads as a heart or a face | noise seed for the seas; lit cloud over the limb | survey seeds on thumbnails; clear cloud off the disc |
+
+**On-screen ayat (2026-11-29, `nuh/ayat.py`)**, the owner's request before the
+upload: Arabic in Naskh (Amiri Quran), white, English (Sahih International)
+beneath. Owner's rules, from three rounds of stills: centred; each ayah's Arabic
+on **one line** at 44 px; translation 31 px; no divider; the block starts below
+y≈860 so the drop at the tip (y≈700) is never covered. Words light up as
+recited. The text layer is a page with `seek(t)` (like Elif-Ba's engine),
+screenshotted only when its quantised state changes (~2,400 distinct frames for
+308 s) and overlaid via an ffconcat list; a full re-render takes ~3 min.
+Timings in `nuh/data/ayat_taleb.json`: faster-whisper medium word timestamps,
+Needleman–Wunsch aligned to the normalised Uthmani text (224/226 words). Ahmed
+Taleb recites no basmala, so none is shown. Published as "Surah Nuh | Ahmed
+Taleb" in the "Quran" playlist: `azsdQZCM7rU` (public, thumbnail set).
 
 Open for a future pass: beads on the leaf's face as lenses with wet tracks; the
 impact as a downslope tongue with ejecta on arcs (needs a speed ramp); rain that
@@ -498,6 +525,32 @@ whose only change the owner asked for (the tip-lobe fix) was kept at a 0.25 dip.
   a change elsewhere (here, a noise seed) can break one silently.
 - **Critics penalise declared owner choices anyway** (the moon's size). State
   them in the pack, and keep the rubric's exemption.
+
+---
+
+## 2026-11-29 — timing ayat to a recitation: Whisper, not silence
+
+**Symptom.** To switch ayat in the reciter's pauses, the plan was to refine
+Whisper's ayah starts with the loudness envelope. No pause in Ahmed Taleb's
+recitation fell below -38 dB; the quietest moments sat at -13 to -20 dB, and
+"the quietest point near the boundary" sometimes landed after the next word began.
+
+**Root cause.** The recording is reverberant and loudness-normalised: the
+pauses are filled with the hall. Silence does not mark ayah boundaries in it.
+
+**Fix.** Whisper's own word starts minus a fixed lead (0.55 s) to begin the
+fade-in. Whisper's word starts stick to the previous word's end, so a lead
+before the first word is what makes the text appear on time.
+
+**Also:** faster-whisper on CUDA fails here (`cublas64_12.dll` missing); use
+`device="cpu", compute_type="int8"` (medium, 308 s in a few minutes). The
+large-v3 download failed mid-stream; medium was enough (224/226 words).
+
+**Rules:**
+
+- Don't infer recitation boundaries from silence (also in memory); align the
+  transcript to the known text and use its word times.
+- Check the alignment by the matched count *and* every ayah's first word.
 
 ---
 

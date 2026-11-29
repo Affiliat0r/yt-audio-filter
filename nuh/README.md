@@ -81,3 +81,11 @@ place every cut.
 |---|---|
 | `cycles_leaf.py` | the leaf's outline, its vein and translucency textures, shared materials |
 | `paint.py` | tileable spectral noise and small helpers |
+
+## Published
+
+2026-11-29: **"Surah Nuh | Ahmed Taleb"**, youtube.com/watch?v=azsdQZCM7rU,
+public, in the "Quran" playlist, with the ayat on screen (`python -m nuh.ayat burn`:
+Arabic in Amiri Quran with Sahih International beneath, words lit as recited).
+Uploaded from the PC with `scripts/upload_from_metadata.py
+examples/metadata-surah-nuh-leaf-taleb.json`.
