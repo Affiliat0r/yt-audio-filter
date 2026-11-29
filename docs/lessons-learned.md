@@ -1,12 +1,264 @@
 # Lessons learned
 
-Incidents that cost real time, what fixed them, and the rule each one leaves
-behind. Read the matching entry **before** debugging a familiar-looking failure;
-add an entry **after** fixing anything that took more than one wrong guess.
+The one place for what this repo's work has taught: how to make videos of
+premium quality (Elif-Ba, the Surah Nuh leaf film, every new one), and the
+incidents that cost real time. Part I and II are the craft; Part III is the
+incident log.
 
-Format: symptom → what we tried → root cause → fix → rule → guards in code.
+**How to use it.**
+
+- **Before** starting or changing a video, read Part I and the series notes in
+  Part II. `/premium-video` is the workflow that applies them.
+- **Before** debugging a failure that looks familiar, read the matching entry in
+  Part III.
+- **Keep it current yourself, without being asked.** At the end of every task
+  that taught something (a fix that took more than one wrong guess, an owner's
+  correction, a new rule, a technique that worked), update this file in the
+  same commit. A new rule goes in Part I or the series' notes; a costly
+  incident goes in Part III as symptom → what we tried → root cause → fix →
+  rule → guards in code. Say in the reply what was added. Do not wait for the
+  owner to ask: they should never have to.
 
 ---
+
+# Part I — Making videos of premium quality
+
+These hold for every video: the Elif-Ba lessons (an HTML/JS engine), the Nuh
+leaf film (a computed, ray-traced scene), and whatever comes next.
+
+## 1. The owner
+
+- **The owner's eye beats any reviewer.** After 22 rounds of critics circling a
+  "ghost shell" at the Nuh drip tip, the owner looked once and named it: water
+  standing out beyond the leaf's edge. In Elif-Ba it was the owner who found the
+  card style "too dull" and the ink of سَاَلَ beside its marks. Show stills
+  early and often; what the owner points at is the top fix.
+- **The owner's standing rules are hard constraints, above any score.** A change
+  that breaks one is reverted whatever it scores; a change the owner asked for
+  is kept even if a score dips. Write each rule into the workflow and the
+  review material the moment it is given, so it is never rediscovered. Check
+  them on every round's full frames, not only where you changed something:
+  a change elsewhere (a noise seed) broke one silently once.
+- **Every render goes to the owner for an OK before anything is uploaded**, and
+  no full-length render happens before they approve a short preview or stills.
+- **Declared design choices** that bend physics or the source on purpose (an
+  oversized moon; Diyanet's dotted ya) are written down where reviewers see them.
+- **Answer what was asked, in the form asked.** "A couple of shots" means stills;
+  "the command only" means the command only. Ask only what is the owner's to decide.
+- **Films never go into git.** A committed mp4 stays in history after deletion
+  (purging needs a force-push, which was refused). Send renders as files.
+
+## 2. Content and audience (Islamic, and for children)
+
+- **No faces, figures or creatures** unless asked. The Elif-Ba mascot was removed
+  on Islamic grounds; the world is flowers, sky, buildings, leaves, rain.
+- **Only human recitation and recordings.** Arabic TTS was tested and rejected
+  (Whisper heard بَ بِ بُ as unrelated words); Turkish TTS prompts were removed at
+  the owner's request. No music, no sound effects. Credit the source (Diyanet).
+- **Nothing a viewer could misread as part of a letter.** Toddler-perspective
+  reviews found: a bar beside alif read as a second alif; badges beside dots
+  read as extra dots; a pen under a letter read as a kasra; a ring above a
+  letter read as a cezm; a dark nib beside a dot read as a dot; a minaret or
+  cypress behind a letter read as an alif. Keep the sky behind letters empty.
+  Check stills of anything new near a letter.
+- **Check every glyph as rendered, not as encoded.** U+06EA draws as a hollow dot
+  in Scheherazade and turned الرَّحِيم into الرَّجيم ("the accursed").
+- **Simple for the audience it is for.** For three-year-olds: no prompts, no
+  quiz, no comparison tests, five minutes at most (one owner-approved
+  exception). For a recitation: calm above all; nothing that tires the eye over
+  five minutes.
+- **Pareidolia check on a 240 px thumbnail:** no face, heart, animal or letter
+  where none is meant (the Nuh moon's seas read as a face with one seed and a
+  heart with another).
+
+## 3. The feedback loop decides the quality
+
+- **Iteration speed first.** Blender Cycles took hours a pass and stalled the Nuh
+  film; a code renderer (numpy/cv2, implicit-surface ray tracing, linear EXR,
+  photocraft develop) does a full-resolution still in 3–7 s and a review pack
+  in minutes. Elif-Ba's `seek(t)` draws any frame as a pure function of time,
+  so `--stills` checks a look in seconds. Choose tools by rounds per day.
+- **Stills first, at the frames that matter.** Check every fix on
+  full-resolution crops of the named frames at 3–4x, before and after side by
+  side, before spending a review or a render on it. A fix that does not show in
+  the crop is not done.
+- **Probe, don't guess.** Render a layer alone, the background alone and the
+  composite side by side; colour each ray by what it ended on; put a striped
+  test texture under a lens; print the physics around an event; project a
+  reference point and compare it with the render. These found in minutes what
+  guessing missed for rounds.
+- **Content-keyed caches** (a hash of the functions and constants behind a plate)
+  make expensive plates safe to reuse across edits.
+- **Preview before the full render:** a short half-resolution preview with the
+  real audio is what the owner approves.
+
+## 4. Independent review
+
+- **Fresh reviewers, unanchored.** A new critic agent per review, given only the
+  material, never told what changed or earlier scores; never write a score
+  yourself. For children's content, a toddler-perspective review (what could a
+  three-year-old misread?) found more than any adult review.
+- **Reviewers are noisy: ±0.5–0.7 on the same material.** Use the mean of two
+  reviews per round; a difference under 0.25 is a tie and keeps the newer
+  version; a real drop is reverted and the next round tries a different fix.
+- **A finding two reviews repeat is a bug until a 4x still proves otherwise.**
+  Never explain an artefact away as "physically a thin film".
+- **Verify a reviewer's physics with the numbers before acting**, then print
+  those numbers where the next reviewer will see them. Critics claimed a torque
+  ignored the leaf's tilt, that strikes gave no kick, and that the leaf's area
+  was half its value; all three were wrong.
+- **Reviewers penalise declared owner choices anyway** unless their brief exempts
+  them; exempt them.
+- **Give reviewers what they judge:** frames around every event (before, +1, +2,
+  +3, +5), the loop seam, a time sheet, and a numbers file whose labels say what
+  is drawn ("slides along the margin", not "breaks away"), with the light and
+  exposure stated honestly.
+
+## 5. Physics: compute it, don't key it
+
+- **Budgets close.** Water in equals water out; the rain shown matches the rain
+  that feeds the drip (the owner noticed when it did not).
+- **Use the real laws and print their numbers:** Young–Laplace pendant shape and
+  critical volume; Harkins–Brown fraction; Day–Hinch–Lister neck thinning;
+  Clanet spreading from the *normal* Weber number, Mundo's K for splash or
+  deposit; downslope ejecta from an oblique hit (Bird et al. 2009); a damped
+  torsion spring with r × mg torques for a leaf.
+- **Events grow, they don't switch on.** A neck must form over its 28 ms, not
+  appear in one frame; a merge rings; a remnant recoils.
+- **Frame rate decides what can be seen.** At 96 fps real (4x slow motion), a
+  splash (1–8 ms) fits inside one frame and capillary modes above 48 Hz alias.
+  Plan a speed ramp or a higher capture rate for events that must be read, at
+  design time; keep oscillations to modes the rate resolves and steps under
+  ~10 % a frame.
+- **Scale and squash about the right point.** About the centre, a hanging drop
+  slid off its tip; about the tip, a squash pushed it behind the blade.
+
+## 6. Optics, light and rendering
+
+- **Silhouettes against the surface they sit on are where artefacts live.** Check
+  every water body's alpha against the leaf's alpha at 4x. Clip what lies on a
+  surface to that surface's outline.
+- **Never point-sample a source smaller than a sample.** Glints blinked, specks
+  glittered and rims became necklaces of dots until highlights were found
+  analytically (the point whose normal bisects camera and light, intensity
+  F·E·R1R2/4) and thin water was drawn as continuous strips.
+- **Everything a refraction or reflection sees must match the frame.** Drops
+  that refracted a moonless sky read darker than the moon behind them.
+- **Light the subject the way a real crew would.** Water on a backlit leaf's face
+  is nearly invisible (a lens over a diffuse backlight shows that same
+  radiance); a dim key (softbox) is what real night macro uses, and 1/3840 s at
+  f/22 needs it anyway. Plan the key at the start.
+- **Paint harakat with a second font, not by stripping marks.** Scheherazade
+  spaces letters for their marks, so a stripped word is narrower and the ink
+  lands beside its marks (سَاَلَ). Draw the text in the mark colour, then in a
+  markless font in ink; a per-hareke font for mixed marks.
+- **Composite in the right order.** Water over an already-premultiplied leaf
+  counted its edge twice and drew a hairline across the drop.
+
+## 7. Rain, motion and the loop
+
+- Render rain sharp and blur it in the develop (depth-of-field sampling made
+  speckle that read as electric sparks); count its light by disc area; give its
+  column the whole loop as its period (a 24-frame repeat showed).
+- Frozen rain at 96 fps moves 1–3 disc widths a frame and reads as boiling
+  bokeh. Pushing it farther back made it invisible. What reads: fewer, brighter,
+  depth-varied discs, edge-lit against the light, or a longer shutter for streaks.
+- **The seam:** the last frames and the first must continue in position and
+  velocity; check both in every review.
+
+## 8. Composition and ambience
+
+- One subject, against one background (not on the edge between two), large
+  enough in frame (48 px across 1920 is small for a hero).
+- No dead thirds; the brightest thing serves the subject.
+- For Elif-Ba: right-to-left camera travel, as Arabic is read; the sky behind
+  letters empty; light rather than decoration for emphasis (a halo, a bounce).
+
+## 9. Publishing
+
+- `upload_with_explicit_metadata` (category, chapters, credits) then
+  `set_thumbnail`; YouTube chapters need the first at 0:00 and each ≥ 10 s.
+- **YouTube's daily upload limit** (`400 … exceeded the number of videos they may
+  upload`) is per channel and resets within a day; retrying sooner does not help.
+- Thumbnails are rate-limited per channel (~10 back to back earns a 429); pace them.
+- **Uploads run on the owner's PC.** The YouTube credentials live only there
+  (`~/.yt-audio-filter/`); a cloud session has none, and can reach the PC only
+  if the owner shares a folder through Remote Control. From the cloud, prepare
+  everything instead (a metadata JSON in `examples/`, the thumbnail, the
+  video sent to the owner) and give the exact command to run there.
+  `scripts/upload_from_metadata.py <metadata.json> --video <file>` uploads and
+  sets the thumbnail in one command; keep the thumbnail in the repo (small) so
+  the PC has it. When work moves from the cloud to the PC, leave a `HANDOVER.md`
+  on the branch: state, files and where they are, the exact steps, the owner's
+  rules, what to record afterwards.
+- **Sending a video to the owner** in chat is capped at 500 MiB. A 1080p master at
+  crf 16 for 5 minutes is ~820 MiB; send a crf 21 1080p copy (~150 MiB) and the
+  720p, and keep the master on disk for upload.
+
+## 10. Checklist before the owner sees anything
+
+1. The owner's standing rules hold, on full frames.
+2. Every silhouette checked against what it sits on, at 4x, on the event frames.
+3. Nothing could be misread (letters, thumbnails, pareidolia).
+4. No highlight pops, blinks, or steps by more than ~10 % a frame.
+5. The seam, if it loops.
+6. Budgets and numbers true; the numbers file says what is drawn.
+7. Before/after crops for each fix.
+
+---
+
+# Part II — Series notes
+
+## Elif-Ba (`elifba/`)
+
+Project facts and the lesson table are in CLAUDE.md ("Elif-Ba videos") and
+`elifba/README.md`. The format the owner settled on: each item shown and said,
+with pauses to say it back; five minutes at most (ders 2 the exception); only
+Diyanet's recordings; a soft clay diorama at golden hour (since 2026-11-15, after
+"too dull"); no characters; reading words before cezm (owner, 2026-11-16); ders
+1b the one quiz-like lesson (owner, 2026-11-21). Diyanet refuses the sandboxed
+shell (403): run `fetch_audio` from PowerShell.
+
+## Surah Nuh, the leaf in the rain (`nuh/`)
+
+A 308 s recitation (Ahmed Taleb) over an 8 s seamless loop of one leaf tip at
+night in the rain. Owner's standing rules: rain calm; the moon's seas visible
+and its clouds (its 7° size is the owner's choice); leaves dark; a dim softbox
+key camera-left since round 21. 23 review rounds (`nuh/review_log.md`): best
+two-review mean 5.25 (round 21), kept version 5.1 (round 23), approved by the
+owner on its 16 s preview, full film rendered 2026-11-29.
+
+Rendering the full film: `python -m nuh.shot --frames 0:192` (1920x1080, ~5–6 s a
+frame, ~20 min), then `photocraft.develop(fi, force=True)` for every frame and
+`photocraft.film()` (the loop over the 308 s recitation with fades; a 1080p
+master and a 720p copy, ~15 min of encoding). The paths `output/nuh/raw`,
+`frames` and the films are shared with the old Blender build: render over them
+with `force=True`, and check `output/nuh/raw_rain/` is empty (an old rain layer
+there would be mixed in).
+
+The rendering bugs that cost most, with their fixes:
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Water standing out beyond the leaf at the tip | 3D solve wraps a straight-sided blade wider than the acuminate tip | above the tip's end, water only within the leaf's outline plus a 1.5 px meniscus, a fillet below |
+| Drop see-through on some frames | the blade slab inside the drop only translated with the tip and reached past it: rays took the background | rays meet the blade only inside the rendered leaf |
+| Hairline of the margin across the drop | water composited over a premultiplied leaf | leaf over water inside the drop renderer |
+| Glitter along the leaf margin | GGX glint divided by the relief's near-zero cosines at grazing | the geometric normal where the leaf turns edge-on |
+| Glints blink 30–60 % a frame | moon lobe as narrow as the moon, point-sampled | analytic glints |
+| Rims and rivulets read as necklaces of dots | chains of ellipsoids, each glinting | one continuous strip, no point glints |
+| Snowman and seams in the neck | SDF switched by height; smooth-min of balls | continuous capped fields; one surface of revolution; blend from the critical pear |
+| Drops darker than the moon behind | refraction of a moonless sky | refract the frame's own plate |
+| Canopy drip outspread a raindrop | sheet sized by the total Weber number | the normal one, stretched by the tangential speed |
+| Moon reads as a heart or a face | noise seed for the seas; lit cloud over the limb | survey seeds on thumbnails; clear cloud off the disc |
+
+Open for a future pass: beads on the leaf's face as lenses with wet tracks; the
+impact as a downslope tongue with ejecta on arcs (needs a speed ramp); rain that
+reads without boiling; the drop's interior image and recoil; the moon a stop
+down; a tighter frame with the drop wholly against the moon or the trees.
+
+---
+
+# Part III — Incidents
 
 ## 2026-11-21 — "YouTube is blocking us" was a stale yt-dlp
 
@@ -155,3 +407,159 @@ because the rule above was followed this time instead of rediscovered.
   adds an update-yt-dlp hint when the fetch fails this way.
 - **yt-dlp goes stale in weeks, not months.** `YTDLP_STALE_DAYS` is now 21.
   Update before a screening batch, not after it fails.
+
+---
+
+## 2026-11-29 — the "ghost shell" at the drip tip was a bug for 22 rounds
+
+**Symptom.** In the Surah Nuh leaf film (`nuh/`), every review from round 8 on
+named something odd beside the hanging drop: a "pale ghost shell", "bubble",
+"dark flap", "ear", "horn", "thumb". The owner, looking at the round-21 stills
+once: "the droplet still has this weird edge that goes beyond the boundary of
+the leaf".
+
+**What we tried.** It was explained as physics ("a thin sheath of water around
+the blade, seen beyond its silhouette, refracts little"). Several rounds
+patched how it was *shaded* without questioning *that it was there*. First the
+blade slab was translated with the tip, then filled with leaf colour (a
+"thumb"), then limited to the leaf's alpha (an "ear").
+
+**Root cause.** Two bugs. (1) The 3D drop solve (`nuh/tipdrop.py`) wraps a
+straight-sided blade wider than this acuminate tip, so its sheath stood out past
+the rendered leaf. (2) Rays meeting that slab inside the drop sampled the
+background where the slab reached past the real tip, which made the drop
+see-through on some frames.
+
+**Fix.** Rays meet the blade only inside the rendered leaf's alpha. Above the
+tip's end, water shows only within the leaf's outline plus a 1.5 px meniscus,
+the allowance widening below it as a fillet (`trim` in `Water.draw`, `nuh/shot.py`).
+
+**Rules:**
+
+- **A finding named by two reviews in a row is a bug until a zoomed still says
+  otherwise.** Check alpha against the leaf's alpha at 4x before calling it physics.
+- **Show the owner stills early.** One look found what 40 reviews circled.
+- See Part I §1, §4, §6 and the Nuh table in Part II.
+
+---
+
+## 2026-11-29 — sampling a source smaller than a sample: blinking glints, specks, necklaces
+
+**Symptom.** In the Nuh film, 30–60 % of leaf glints appeared or vanished every
+frame; the leaf margin glittered; each impact's rim and the rivulet read as a
+"necklace of dots"; a new edge drop's highlight popped in as a hard 3×3 block.
+
+**What we tried.** Widening the moon's glint lobe (more specks, and a white ring
+on strips), jittered supersampling (helped small beads only).
+
+**Root cause.** The moon's reflection was point-sampled from a lobe about as
+narrow as the moon, on surfaces whose normals sweep degrees per pixel; chains of
+small ellipsoids each found their own glint; and the leaf's GGX glint was
+divided by its relief's cosines, near zero where the margin turns edge-on.
+
+**Fix.** Analytic glints at the point whose normal bisects camera and moon,
+intensity F·E·R1R2/4, spread by the lens (`moon_glint`); continuous strips with
+no point glints for rims and rivulets (`film_strip`); the leaf's glint and grazing
+sheen from its geometric normal. Glint persistence went from 0.62–0.68 to 0.88–1.00.
+
+**Rule:** never point-sample a light smaller than a sample. Find highlights
+analytically or integrate them. Measure persistence (match bright components
+frame to frame, ≥ 90 % in quiet frames) before showing the owner.
+
+---
+
+## 2026-11-29 — reviewer noise, reverts, and the owner's rules
+
+**Symptom.** Rounds 5–8 of the Nuh film scored 4.4–5.1 against round 4's single
+5.2, including a round that fixed a visible bug. A second review of the same
+round-4 pack gave 4.5.
+
+**Root cause.** Independent critics differ by ±0.5–0.7 on the same pack, as much
+as most rounds change it.
+
+**Fix.** Two fresh reviews per round, compared by their mean; a difference under
+0.25 is a tie, and ties keep the newer version. A round that broke an owner's
+rule was not kept even at a higher score. Round 9's new moon-seas seed made the
+highlands a heart and lost the seas; nobody noticed for three rounds. A round
+whose only change the owner asked for (the tip-lobe fix) was kept at a 0.25 dip.
+
+**Rules:**
+
+- **Two reviews per round, a tie band, and the owner's standing rules above the score.**
+- **Check the owner's rules on every round's full frame, not just the fixes**:
+  a change elsewhere (here, a noise seed) can break one silently.
+- **Critics penalise declared owner choices anyway** (the moon's size). State
+  them in the pack, and keep the rubric's exemption.
+
+---
+
+## 2026-09-12 — Arabic text-to-speech cannot say the letters
+
+**Symptom.** The first Elif-Ba drafts voiced letters and harakat with Arabic TTS.
+Transcribed back with Whisper, بَ بِ بُ came out as unrelated words.
+
+**What we tried.** Prompting the TTS with spelled-out names and diacritised
+text; matching a narrator's voice.
+
+**Root cause.** TTS models are trained on words, not on isolated letters and
+harakat; there is no sound for them to reproduce.
+
+**Fix.** Only human recordings: Diyanet's (kuran.diyanet.gov.tr/elifba) and Osman
+Şahin's besmele. Turkish TTS prompts were removed too, at the owner's request.
+
+**Rule:** for Quran and Arabic teaching, the voice is a human recording; credit the source.
+
+---
+
+## 2026-11-14 — what a three-year-old reads into a frame
+
+**Symptom.** A toddler-perspective review of the first Elif-Ba episode found
+things beside the letters that a child would read as part of them.
+
+**Findings.** A bar beside alif read as a second alif; number badges beside dots
+read as extra dots; a pen lying under a letter read as a kasra; a ring above a
+letter read as a cezm; a dark nib beside a dot read as a dot; later, cypresses
+and thin minarets behind letters read as an alif.
+
+**Fix.** The narrator, the mascot (also on Islamic grounds), prompts and quizzes
+were removed; the sky behind the letters is kept empty (skyline and trees low,
+clouds high, the sun in a corner); emphasis is a halo and a bounce, never a mark
+near a letter; thumbnails draw no cypresses.
+
+**Rule:** before anything new goes near a letter, render stills and review them as
+a child would. Guards: `tests/test_elifba.py` pins lesson lengths and contents.
+
+---
+
+## 2026-11-15 — U+06EA turned "the merciful" into "the accursed"
+
+**Symptom.** In the besmele, الرَّح۪يمِ (Diyanet's long kasra, U+06EA) rendered in
+Scheherazade with a hollow dot under the letter, so it read as الرَّجيم.
+
+**Root cause.** Scheherazade draws U+06EA as a hollow dot below, not as a kasra.
+
+**Fix.** Displayed Arabic uses a plain kasra; the curriculum keeps U+06EA as data.
+
+**Rule:** check every glyph as rendered, not as encoded, in the font you ship.
+Anything that later *displays* long-kesra words must check its frames first.
+
+---
+
+## 2026-11-16 — stripping the marks moved the ink (سَاَلَ)
+
+**Symptom.** In Elif-Ba ders 4 the owner saw the ink of سَاَلَ standing beside its
+coloured marks.
+
+**What we tried.** Drawing the marks in colour, then the same string with the
+marks stripped out in ink.
+
+**Root cause.** Scheherazade spaces letters apart so their marks don't collide;
+without the marks the word is narrower, so the ink no longer lies under them.
+
+**Fix.** Draw the whole text in the mark colour, then the same text in
+`MarklessArabic-Bold.ttf` (Scheherazade with blank mark outlines,
+`python -m elifba.markless_font`) in ink. For mixed harakat, one
+`Marks<Hareke>-Bold.ttf` per mark; kept glyphs decomposed to plain outlines
+(the shadda-kesra glyph was built from the fetha glyph and drew fethas blue).
+
+**Rule:** never change the string to change its look; change the font.

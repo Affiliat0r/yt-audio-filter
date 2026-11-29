@@ -1,5 +1,9 @@
 # Elif-Ba videos
 
+> Work on these with `/premium-video`. What every video so far has taught, Elif-Ba's
+> lessons included, is in [docs/lessons-learned.md](../docs/lessons-learned.md);
+> keep it current there.
+
 Animated lessons that teach the Arabic letters to young children (about three
 years old), for the *Muziksiz Cizgi Filimler* YouTube channel. Each lesson is
 rendered from an HTML/JS page, frame by frame, into a 1080p MP4. They follow the

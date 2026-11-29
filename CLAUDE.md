@@ -13,14 +13,20 @@ stack, plus a video series that reuses the uploader:
 
 ## Working on this repo
 
-**Lessons learned live in [docs/lessons-learned.md](docs/lessons-learned.md).**
-Two rules:
+**All lessons learned live in one file, [docs/lessons-learned.md](docs/lessons-learned.md):**
+Part I is how to make videos of premium quality (every series), Part II the
+notes per series (Elif-Ba, Surah Nuh), Part III the incident log. Three rules:
 
 1. **Before debugging** a failure that looks familiar (downloads failing, 360p,
-   bot blocks, upload limits), read the matching entry first.
+   bot blocks, upload limits), read the matching entry first. **Before starting
+   or changing any video**, read Part I and the series' notes.
 2. **After fixing** anything that took more than one wrong guess, add an entry:
    symptom → what was tried → root cause → fix → rule → guarding tests. Link it
    from the CLAUDE.md section it touches.
+3. **Keep it current yourself, unasked.** At the end of every task that taught
+   something (an owner's correction, a new standing rule, a fix, a technique
+   that worked or failed), update the file in the same commit and say in the
+   reply what was added. The owner should never have to ask for it.
 
 When downloads break, the order is: **update yt-dlp** (`pip install -U yt-dlp
 yt-dlp-ejs`), then read its verbose log, then ask about cookies. Don't wait out
@@ -28,6 +34,27 @@ an error you haven't explained. See the 2026-11-21 entry.
 
 When a premise changes (e.g. "sources are 360p"), grep the code, the
 `.claude/commands/` workflows and this file for it, and update every copy.
+
+**Making or changing any video** (Elif-Ba in `elifba/`, the Surah Nuh leaf film
+in `nuh/`, or a new one): one workflow, `/premium-video`, with `/nuh-improve` as
+its review loop for the leaf film. Part I of the lessons file is its rulebook;
+the non-negotiables:
+
+- **The owner's eye and standing rules come before any reviewer's score.** Show
+  stills early; what they point at is the top fix. A change that breaks one of
+  their rules is reverted at any score.
+- **Iteration speed decides quality.** Render in code, check every fix on
+  full-resolution before/after crops of the named frames, and review with two
+  fresh critics per round (mean of two, a tie under 0.25 keeps the newer).
+- **A finding two reviews repeat is a bug until a 4x still proves otherwise.**
+  Never explain an artefact away as physics.
+- **Never point-sample a light smaller than a sample**, and check every
+  silhouette against the surface it sits on.
+- **No film in git; a short preview or stills before any full render; no full
+  render and no upload without the owner's OK.**
+- **For Islamic and children's content:** only human recordings, no faces or
+  figures, nothing a viewer could misread as part of a letter, every glyph
+  checked as rendered.
 
 ## Development Commands
 
@@ -463,6 +490,8 @@ Setup, secrets, and deployment: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 YouTube videos teaching the Arabic letters to **three-year-olds**. YouTube only —
 the HTML/JS is a rendering engine, not a web app. Fuller notes: `elifba/README.md`.
+Work on it with `/premium-video`; its lessons (and every other video's) are in
+`docs/lessons-learned.md` Part I–III, kept current there.
 
 ```bash
 python -m elifba.fetch_audio                     # Diyanet recordings -> elifba/audio/ (gitignored; run from PowerShell)
