@@ -1,17 +1,31 @@
 """Burn the Arabic of each ayah, with its English translation beneath, into the
-finished Surah Nuh film (the owner's request before the upload, 2026-11-29).
+finished Surah Nuh film (the owner's request before the upload, 2026-11-29:
+"Naskh calligraphy, white, translation beneath", then "premium").
 
-    python -m nuh.ayat cards                 # one transparent PNG per ayah -> output/nuh/ayat/cards/
-    python -m nuh.ayat stills 30,80,200      # full frames with the text, to check the look
-    python -m nuh.ayat burn [--preview 40]   # -> output/nuh/surah_nuh_leaf_ayat.mp4 (or a preview)
+    python -m nuh.ayat stills 10,85,250      # full frames with the text, to check the look
+    python -m nuh.ayat burn [--preview 45]   # -> output/nuh/surah_nuh_leaf_ayat.mp4 (or a preview)
 
 The text is Tanzil's Uthmani script and Sahih International (api.alquran.cloud),
 set in Amiri Quran, a Naskh face made for the mushaf, white over the dark trees
 at the bottom of the frame. The timings in ``data/ayat_taleb.json`` come from
 faster-whisper (medium, Arabic) word timestamps aligned to the Uthmani text:
-224 of 226 words matched, every ayah's first word among them. Each ayah shows
-from just before its first word to just before the next ayah's first word.
-Ahmed Taleb starts at ayah 1 with no basmala, so none is shown.
+224 of 226 words matched, every ayah's first word among them; the rest are
+interpolated. Ahmed Taleb starts at ayah 1 with no basmala, so none is shown.
+
+The text layer is drawn like Elif-Ba's engine: ``seek(t)`` in a page sets every
+element as a pure function of time. What it draws:
+
+* each ayah rises in with a soft blur and fades out in the reciter's pause;
+* its words light up one by one as they are recited (unread words dimmed), the
+  word being said with a faint warm glow;
+* a gold hairline with a small diamond between Arabic and English, drawn out
+  as the ayah appears, and the ayah's number in Amiri Quran's gold ornament;
+* the English a beat after the Arabic;
+* a soft dark scrim at the bottom, constant through the recitation, so the
+  text reads on every frame without boxes.
+
+Frames are rendered only when the drawn state changes (states are quantised),
+then laid out as an ffconcat sequence and overlaid on the film.
 """
 
 from __future__ import annotations
@@ -25,72 +39,93 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(__file__).resolve().parent / "data" / "ayat_taleb.json"
 OUT = ROOT / "output" / "nuh"
 FILM = OUT / "surah_nuh_leaf_1080p_small.mp4"
-CARDS = OUT / "ayat" / "cards"
+WORK = OUT / "ayat"
+FRAMES = WORK / "layer"
 
 W, H = 1920, 1080
-CARD_H = 470            # cards cover the bottom of the frame, where the trees are dark
-LEAD = 0.3              # the text appears this long before the ayah is heard
-FADE = 0.35
-TAIL = 1.5              # the last ayah stays this long after the recitation ends
-
+BAND_H = 500            # the text layer covers the bottom of the frame, where the trees are dark
+FPS = 24
+LEAD = 0.55             # an ayah begins to appear this long before its first word
+TAIL = 1.8              # the last ayah stays this long after the recitation ends
 FONTS = Path("C:/Windows/Fonts")
 
-PAGE = """<!doctype html><html><head><meta charset="utf-8"><style>
+PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face { font-family: "AmiriQuran"; src: url("%(quran)s"); }
 @font-face { font-family: "AmiriLatin"; src: url("%(latin)s"); }
-html, body { margin: 0; background: transparent; }
-#card { width: %(w)dpx; height: %(h)dpx; display: flex; flex-direction: column;
-        justify-content: flex-end; align-items: center; box-sizing: border-box; padding-bottom: 58px; }
-.ar { font-family: "AmiriQuran"; direction: rtl; color: #fff; font-size: 56px; line-height: 1.85;
-      max-width: 1600px; text-align: center;
-      text-shadow: 0 0 14px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.8); }
-.en { font-family: "AmiriLatin"; color: rgba(255,255,255,.9); font-size: 30px; line-height: 1.35;
-      max-width: 1400px; text-align: center; margin-top: 52px;
+html, body { margin: 0; background: transparent; overflow: hidden; }
+#band { position: relative; width: %(w)dpx; height: %(h)dpx; }
+#scrim { position: absolute; inset: 0;
+         background: linear-gradient(to bottom, rgba(4,8,16,0) 0%%, rgba(4,8,16,.28) 45%%, rgba(4,8,16,.55) 100%%); }
+#card { position: absolute; inset: 0; display: flex; flex-direction: column;
+        justify-content: flex-end; align-items: center; padding-bottom: 54px; box-sizing: border-box; }
+#ar { font-family: "AmiriQuran"; direction: rtl; color: #fff; font-size: 56px; line-height: 1.85;
+      max-width: 1600px; text-align: center; text-wrap: balance; }
+#ar span.w { text-shadow: 0 0 14px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.8); }
+#ar span.num { color: #E6C67E; text-shadow: 0 0 10px rgba(0,0,0,.8); }
+#rule { margin-top: 30px; height: 14px; width: 420px; position: relative; }
+#rule .line { position: absolute; top: 6px; height: 1px; width: 190px;
+              background: linear-gradient(to right, rgba(230,198,126,0), rgba(230,198,126,.85)); }
+#rule .l { left: 0; }
+#rule .r { right: 0; transform: scaleX(-1); }
+#rule .dia { position: absolute; left: 204px; top: 1px; width: 9px; height: 9px; transform: rotate(45deg);
+             border: 1px solid rgba(230,198,126,.95); }
+#en { font-family: "AmiriLatin"; color: #fff; font-size: 30px; line-height: 1.38; letter-spacing: .01em;
+      max-width: 1400px; text-align: center; margin-top: 10px; text-wrap: balance;
       text-shadow: 0 0 10px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.85); }
-</style></head><body><div id="card"><div class="ar" id="ar"></div><div class="en" id="en"></div></div></body></html>"""
+</style></head><body><div id="band"><div id="scrim"></div><div id="card">
+<div id="ar"></div><div id="rule"><div class="line l"></div><div class="dia"></div><div class="line r"></div></div>
+<div id="en"></div></div></div>
+<script>
+const AYAT = %(ayat)s;           // [{n, from, to, en, words: [[text, start, end]], num}]
+const FIRST = AYAT[0].from, LAST = AYAT[AYAT.length - 1].to;
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const q = (x, s) => Math.round(x / s) * s;
+let shown = -1, spans = [];
+function build(k) {
+  const a = AYAT[k], ar = document.getElementById('ar');
+  ar.innerHTML = '';
+  spans = a.words.map(([w]) => { const s = document.createElement('span'); s.className = 'w'; s.textContent = w;
+                                 ar.appendChild(s); ar.appendChild(document.createTextNode(' ')); return s; });
+  const num = document.createElement('span'); num.className = 'num'; num.textContent = a.num; ar.appendChild(num);
+  document.getElementById('en').textContent = a.en;
+  shown = k;
+}
+window.seek = function (t) {
+  const scrim = ease((t - FIRST + 0.4) / 1.6) * ease((LAST + 0.6 - t) / 1.6);
+  document.getElementById('scrim').style.opacity = q(scrim, 0.02);
+  const k = AYAT.findIndex(a => a.from <= t && t < a.to);
+  const card = document.getElementById('card');
+  if (k < 0) { card.style.opacity = 0; return 'none|' + q(scrim, 0.02).toFixed(2); }
+  if (k !== shown) build(k);
+  const a = AYAT[k];
+  const appear = q(ease((t - a.from) / 0.6), 0.05), leave = q(ease((a.to - t) / 0.45), 0.05);
+  const vis = Math.min(appear, leave);
+  card.style.opacity = vis;
+  card.style.transform = `translateY(${((1 - appear) * 12).toFixed(1)}px)`;
+  card.style.filter = vis < 1 ? `blur(${((1 - vis) * 5).toFixed(2)}px)` : 'none';
+  const rule = q(ease((t - a.from - 0.15) / 0.7), 0.05);
+  document.querySelectorAll('#rule .line').forEach(l => l.style.width = (190 * rule) + 'px');
+  document.querySelector('#rule .dia').style.opacity = rule;
+  const en = q(ease((t - a.from - 0.3) / 0.6), 0.05);
+  document.getElementById('en').style.opacity = 0.9 * en;
+  const key = [k, appear, leave, rule, en];
+  a.words.forEach(([w, s, e], i) => {
+    const lit = q(ease((t - s + 0.05) / 0.3), 0.1);
+    const glow = q(ease((t - s + 0.05) / 0.25) * ease((e + 0.25 - t) / 0.35), 0.1);
+    spans[i].style.opacity = (0.38 + 0.62 * lit).toFixed(3);
+    spans[i].style.textShadow = glow > 0
+      ? `0 0 ${18}px rgba(255,226,170,${(0.55 * glow).toFixed(2)}), 0 0 14px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.8)`
+      : '';
+    key.push(lit, glow);
+  });
+  return key.map(x => typeof x === 'number' ? x.toFixed(2) : x).join('|') + '|' + q(scrim, 0.02).toFixed(2);
+};
+</script></body></html>"""
 
 
 def arabic_number(n: int) -> str:
     return "".join("٠١٢٣٤٥٦٧٨٩"[int(d)] for d in str(n))
-
-
-def ayat() -> list:
-    return json.loads(DATA.read_text(encoding="utf-8"))
-
-
-def windows(items: list, film_seconds: float) -> list:
-    """(start, end) on screen for each ayah: from just before it is heard until
-    just before the next one is, the last until shortly after the voice stops."""
-    out = []
-    for k, a in enumerate(items):
-        start = max(0.5, a["start"] - LEAD)
-        end = items[k + 1]["start"] - LEAD if k + 1 < len(items) else min(a["end"] + TAIL, film_seconds - 0.5)
-        out.append((round(start, 3), round(end, 3)))
-    return out
-
-
-def cards() -> None:
-    from playwright.sync_api import sync_playwright
-
-    CARDS.mkdir(parents=True, exist_ok=True)
-    page_html = OUT / "ayat" / "card.html"
-    page_html.write_text(PAGE % {"quran": (FONTS / "AmiriQuran.ttf").as_uri(),
-                                 "latin": (FONTS / "Amiri-Regular.ttf").as_uri(), "w": W, "h": CARD_H},
-                         encoding="utf-8")
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge", headless=True, args=["--allow-file-access-from-files"])
-        page = browser.new_page(viewport={"width": W, "height": CARD_H})
-        page.goto(page_html.as_uri())
-        page.evaluate("document.fonts.ready")
-        for a in ayat():
-            # U+06DD followed by digits: Amiri Quran draws the ornamented end-of-ayah mark
-            page.evaluate("([ar, en]) => { document.getElementById('ar').textContent = ar;"
-                          " document.getElementById('en').textContent = en; }",
-                          [a["ar"] + " \u06DD" + arabic_number(a["n"]), a["en"]])
-            page.evaluate("document.fonts.ready")
-            page.screenshot(path=str(CARDS / f"ayah_{a['n']:02d}.png"), omit_background=True)
-        browser.close()
-    print(f"{len(ayat())} cards -> {CARDS}")
 
 
 def duration(path: Path) -> float:
@@ -98,67 +133,113 @@ def duration(path: Path) -> float:
                                  str(path)], capture_output=True, text=True, check=True).stdout)
 
 
-def filter_graph(wins: list, first_input: int = 1) -> str:
-    parts, last = [], "0:v"
-    for k, (s, e) in enumerate(wins):
-        d = e - s
-        i = first_input + k
-        parts.append(f"[{i}:v]format=rgba,fade=t=in:st=0:d={FADE}:alpha=1,"
-                     f"fade=t=out:st={d - FADE:.3f}:d={FADE}:alpha=1,setpts=PTS-STARTPTS+{s}/TB[c{k}]")
-        nxt = f"v{k}"
-        parts.append(f"[{last}][c{k}]overlay=0:{H - CARD_H}:eof_action=pass:enable='between(t,{s},{e})'[{nxt}]")
-        last = nxt
-    return ";".join(parts), last
+def layout(film_seconds: float) -> list:
+    """Each ayah with the window it is on screen: from just before its first word
+    until the next ayah begins to appear; the last until shortly after the voice stops."""
+    items = json.loads(DATA.read_text(encoding="utf-8"))
+    out = []
+    for k, a in enumerate(items):
+        start = max(0.3, a["start"] - LEAD)
+        end = items[k + 1]["start"] - LEAD if k + 1 < len(items) else min(a["end"] + TAIL, film_seconds - 0.6)
+        out.append({"n": a["n"], "from": round(start, 3), "to": round(end, 3), "en": a["en"],
+                    # U+06DD with digits: Amiri Quran draws the ornamented end-of-ayah mark
+                    "num": "\u06DD" + arabic_number(a["n"]), "words": a["words"]})
+    return out
 
 
-def burn(preview: float = 0.0, out: Path = None) -> Path:
+class Layer:
+    """The text layer page, opened in Edge; ``shot(t)`` returns the PNG for time t."""
+
+    def __init__(self, film_seconds: float) -> None:
+        from playwright.sync_api import sync_playwright
+
+        WORK.mkdir(parents=True, exist_ok=True)
+        FRAMES.mkdir(parents=True, exist_ok=True)
+        page = WORK / "layer.html"
+        page.write_text(PAGE % {"quran": (FONTS / "AmiriQuran.ttf").as_uri(),
+                                "latin": (FONTS / "Amiri-Regular.ttf").as_uri(), "w": W, "h": BAND_H,
+                                "ayat": json.dumps(layout(film_seconds), ensure_ascii=False)}, encoding="utf-8")
+        self._pw = sync_playwright().start()
+        self._browser = self._pw.chromium.launch(channel="msedge", headless=True,
+                                                 args=["--allow-file-access-from-files"])
+        self.page = self._browser.new_page(viewport={"width": W, "height": BAND_H})
+        self.page.goto(page.as_uri())
+        self.page.evaluate("document.fonts.ready")
+        self.cache: dict = {}
+
+    def shot(self, t: float) -> Path:
+        key = self.page.evaluate(f"seek({t})")
+        if key not in self.cache:
+            path = FRAMES / f"s{len(self.cache):05d}.png"
+            self.page.screenshot(path=str(path), omit_background=True)
+            self.cache[key] = path
+        return self.cache[key]
+
+    def close(self) -> None:
+        self._browser.close()
+        self._pw.stop()
+
+
+def build_layer(seconds: float, film_seconds: float) -> Path:
+    """Render the text layer for [0, seconds) as an ffconcat list of PNGs."""
+    layer = Layer(film_seconds)
+    runs: list = []                       # [path, frames]
+    for f in range(int(round(seconds * FPS))):
+        p = layer.shot(f / FPS)
+        if runs and runs[-1][0] == p:
+            runs[-1][1] += 1
+        else:
+            runs.append([p, 1])
+        if f % (FPS * 30) == 0:
+            print(f"  layer {f / FPS:6.1f} s, {len(layer.cache)} distinct frames", flush=True)
+    layer.close()
+    lst = WORK / "layer.ffconcat"
+    lines = ["ffconcat version 1.0"]
+    for p, n in runs:
+        lines += [f"file '{p.as_posix()}'", f"duration {n / FPS:.6f}"]
+    lines.append(f"file '{runs[-1][0].as_posix()}'")    # the demuxer needs the last file repeated
+    lst.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"  {len(layer.cache)} distinct frames, {len(runs)} runs")
+    return lst
+
+
+def burn(preview: float = 0.0) -> Path:
     from yt_audio_filter.ffmpeg import check_nvenc_available
 
     total = duration(FILM)
-    wins = windows(ayat(), total)
-    keep = [(k, w) for k, w in enumerate(wins) if not preview or w[0] < preview]
-    if preview:
-        keep = [(k, (s, min(e, preview))) for k, (s, e) in keep]
-    out = out or OUT / ("surah_nuh_leaf_ayat_preview.mp4" if preview else "surah_nuh_leaf_ayat.mp4")
-    cmd = ["ffmpeg", "-y", "-v", "error", "-stats", "-i", str(FILM)]
-    for k, (s, e) in keep:
-        cmd += ["-loop", "1", "-framerate", "24", "-t", f"{e - s:.3f}", "-i", str(CARDS / f"ayah_{k + 1:02d}.png")]
-    graph, last = filter_graph([w for _, w in keep])
+    seconds = preview or total
+    lst = build_layer(seconds, total)
+    out = OUT / ("surah_nuh_leaf_ayat_preview.mp4" if preview else "surah_nuh_leaf_ayat.mp4")
     venc = (["-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "19", "-b:v", "0"]
             if check_nvenc_available() else ["-c:v", "libx264", "-preset", "medium", "-crf", "18"])
-    cmd += ["-filter_complex", graph, "-map", f"[{last}]", "-map", "0:a", *venc, "-pix_fmt", "yuv420p",
-            "-c:a", "copy", "-movflags", "+faststart"]
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(FILM), "-f", "concat", "-safe", "0", "-i", str(lst),
+           "-filter_complex", f"[1:v]fps={FPS},format=rgba[t];[0:v][t]overlay=0:{H - BAND_H}:eof_action=pass[v]",
+           "-map", "[v]", "-map", "0:a", *venc, "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart"]
     if preview:
         cmd += ["-t", str(preview)]
-    cmd.append(str(out))
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd + [str(out)], check=True)
     print(out)
     return out
 
 
 def stills(times: list) -> None:
     total = duration(FILM)
-    wins = windows(ayat(), total)
+    layer = Layer(total)
     for t in times:
-        k = next((k for k, (s, e) in enumerate(wins) if s <= t < e), None)
-        dst = OUT / "ayat" / f"still_{t:g}.png"
-        cmd = ["ffmpeg", "-y", "-v", "error", "-ss", str(t), "-i", str(FILM)]
-        if k is None:
-            cmd += ["-frames:v", "1", str(dst)]
-        else:
-            cmd += ["-i", str(CARDS / f"ayah_{k + 1:02d}.png"), "-filter_complex",
-                    f"[0:v][1:v]overlay=0:{H - CARD_H}", "-frames:v", "1", str(dst)]
-        subprocess.run(cmd, check=True)
-        print(dst, "ayah", None if k is None else k + 1)
+        png = layer.shot(t)
+        dst = WORK / f"still_{t:g}.png"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(t), "-i", str(FILM), "-i", str(png),
+                        "-filter_complex", f"[0:v][1:v]overlay=0:{H - BAND_H}", "-frames:v", "1", str(dst)],
+                       check=True)
+        print(dst)
+    layer.close()
 
 
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "src"))
     sys.stdout.reconfigure(encoding="utf-8")
     what = sys.argv[1]
-    if what == "cards":
-        cards()
-    elif what == "stills":
+    if what == "stills":
         stills([float(x) for x in sys.argv[2].split(",")])
     elif what == "burn":
         burn(float(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[2] == "--preview" else 0.0)
