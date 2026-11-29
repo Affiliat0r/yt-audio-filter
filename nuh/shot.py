@@ -285,6 +285,12 @@ def far_plate(cam, k=1.0, moon=True):
     rel = np.stack([ox * w_ - p0[0], oy * h_ - p0[1]], -1)
     band = np.exp(-(((rel @ nrm) / (0.9 * r_m)) ** 2)) * amp + nz
     dens = smoothstep(0.47, 0.66, band)
+    # the clouds part over the moon: its whole limb clear against the night, so it reads as the
+    # moon (veiled, its outline was lost in the cloud it lights), a thin wisp still across its lower part
+    th_m = np.arccos(np.clip(d @ MD, -1, 1))
+    r_moon = math.radians(S.MOON_DEG / 2)
+    over = smoothstep(r_moon * 1.12, r_moon * 0.95, th_m)
+    dens = dens * (1 - 0.85 * over)
     # overhead it is overcast (it is raining): the deck closes above the frame's top, where only the
     # drops see it, holding it inverted in their lower halves
     dens = np.maximum(dens, 0.85 * smoothstep(0.08, 0.3, d[..., 1]) * (0.75 + 0.25 * nz))
@@ -738,9 +744,12 @@ class Leaf:
         nh = np.clip(np.sum(ns * hv_, 1), 0, 1)
         al = 0.2**2
         Dg = al * al / (math.pi * (nh * nh * (al * al - 1) + 1) ** 2)
-        nlp = np.clip(nl, 0, None)
+        # (its geometry from the leaf's shape too: the relief's cosines, near zero at the margin,
+        # divided the lobe by noise and drew specks that churned frame to frame)
+        cosg = np.clip(np.sum(n_geo * view, 1), 0, 1)
+        nlp = np.clip(n_geo @ MD.astype(np.float32), 0, None)
         Fh = 0.04 + 0.96 * (1 - np.clip(np.sum(view * hv_, 1), 0, 1)) ** 5
-        spec = spec + (Fh * Dg * nlp / (4 * np.maximum(cosv, 0.05) * np.maximum(nlp, 1e-3)) * nlp)[:, None] * E
+        spec = spec + (Fh * Dg * nlp / (4 * np.maximum(cosg, 0.05)))[:, None] * E
         rad = 0.62 * (face + spec) + 0.38 * through
         img = np.zeros((cam.h * ss, cam.w * ss, 3), np.float32)
         img[m] = rad
@@ -1144,13 +1153,19 @@ def implicit(cv, cam, E, f, centre, rb, leaf_img, opening=None, inner=None, soli
         # the blade and the water occlude each other by depth: where the blade lies in front of the
         # water, the blade is seen and the water is not; where the water is in front, it is seen,
         # and through it the blade, refracted and magnified (the rays meet the blade as a solid)
-        _, a_l, d_l = inner
+        l_c, a_l, d_l = inner
         xi, yi = X[cand][hit], Y[cand][hit]
         al = remap_pts(np.repeat(a_l[..., None], 3, -1).astype(np.float32), xi, yi)[:, 0]
         dl = remap_pts(np.repeat(d_l[..., None], 3, -1).astype(np.float32), xi, yi)[:, 0]
         depth = cam.o[2] - P[:, 2]
-        behind = depth > dl + 0.0001
-        vis = np.where(behind, 1.0 - np.clip(al, 0, 1), 1.0).astype(np.float32)
+        behind = (depth > dl + 0.0001) & (al > 1e-3)
+        if behind.any():
+            # the blade over the water, composited here (leaf over water): drawn as water over a leaf
+            # already weighted by its edge's coverage, the edge was counted twice and left a dark
+            # hairline of the margin across the drop
+            lc = remap_pts(l_c, xi[behind], yi[behind])
+            ab = np.clip(al[behind], 0, 1)[:, None]
+            col[behind] = lc * ab + col[behind] * (1 - ab)
     rgb = np.zeros(X.shape + (3,), np.float32)
     a = np.zeros(X.shape, np.float32)
     idx = np.flatnonzero(cand)[hit]
@@ -1417,7 +1432,7 @@ class Water:
         a, b = profiles[i], profiles[i + 1]
         return a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f
 
-    def draw(self, t, cv, E, leaf_img, leaf_a, leaf_d=None):
+    def draw(self, t, cv, E, leaf_img, leaf_a, leaf_d=None, leaf_true=None):
         cam, m = self.cam, self.mech
         R = self.leaf.R(t)
         tl = t % S.LOOP_P
@@ -1543,7 +1558,7 @@ class Water:
                 bead(u, v, b["v"], 1 + min(spd / 0.05, 1) * 0.25)
         # the drop on the tip
         off = self.hang(t) - self.tip.rest_hang
-        inner = (leaf_img, leaf_a, leaf_d)
+        inner = (leaf_img if leaf_true is None else leaf_true, leaf_a, leaf_d)
         tc, tb = m["t_c"], m["t_b"]
         if tc <= tl < tb:
             # past what the tip can hold: the bulb pulls away under its weight; the water between thins
@@ -1749,7 +1764,7 @@ class Shot:
         lrgb, la, ld = self.leaf.shade(t)
         leaf_img = lrgb / np.maximum(la, 1e-6)[..., None]
         cv = Canvas(cam)
-        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32), ld.astype(np.float32))
+        self.water.draw(t, cv, self.env, np.where(la[..., None] > 0.5, leaf_img, img).astype(np.float32), la.astype(np.float32), ld.astype(np.float32), leaf_img.astype(np.float32))
         wrgb, wa = cv.down()
         rgb = lrgb * (1 - wa[..., None]) + wrgb
         a = la * (1 - wa) + wa
