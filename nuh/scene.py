@@ -161,7 +161,7 @@ RAIN_V = terminal_velocity(RAIN_D)  # the background rain's speed
 # The rain is its own render layer, far behind the leaf only: a drop within a metre of the lens
 # crosses the frame in two or three frames and flashes. Each drop glows evenly (no refraction
 # glints, which change shape every frame), cool white, and the develop sets how strong it reads.
-RAIN_NEAR, RAIN_FAR = 2.5, 6.0  # metres behind the leaf
+RAIN_NEAR, RAIN_FAR = 1.5, 12.0  # metres behind the leaf: a range of depths, so of sizes and speeds
 RAIN_BASE = 0.3  # a drop's glow away from the moon, against its glow in line with it
 SPLASH_KEEP = 0.6  # share left on the leaf by a raindrop that splashes hard (splash_keep sets each)
 LEAF_AREAL = 0.19  # leaf mass per area, kg/m^2 (0.25 mm thick)
@@ -177,12 +177,12 @@ CANOPY_V = math.sqrt(2 * 9.81 * 0.4)
 STRIKES = [
     dict(frame=14, uv=(0.84, 0.22), r=0.00085, v=terminal_velocity(0.0017)),  # frames 14 and 112: each lands in step with the swing it finds, so its kick shows
     # a drip off a smaller leaf above (its drip tip sheds less than this one's 14 mm3)
-    dict(frame=40, uv=(0.82, 0.30), r=0.0012, v=CANOPY_V, canopy=True),
+    dict(frame=60, uv=(0.82, 0.30), r=0.0012, v=CANOPY_V, canopy=True),
     dict(frame=112, uv=(0.90, 0.30), r=0.0010, v=terminal_velocity(0.0020), snap=True),
     # a drop forming on the lower edge, fed by the rivulet that runs down it: it hangs off the
     # margin and swells for `grow` frames, until its weight along the edge beats what pins it and
     # it slides (frame) down the edge to the tip. Too small to fall off on its own (Bond 0.07).
-    dict(frame=130, uv=(0.86, -0.95), r=0.00065, v=0.0, margin=True, grow=120),
+    dict(frame=100, uv=(0.86, -0.95), r=0.00065, v=0.0, margin=True, grow=120),
 ]
 RAIN_HITS = sum(1 for sk in STRIKES if not sk.get("canopy") and not sk.get("margin"))
 
@@ -334,7 +334,9 @@ def strike_slide(uv, v_bead, seed, wet=False):
         i = int(k) % 399
         f = k - int(k)
         nz = veins[i] * (1 - f) + veins[i + 1] * f
-        base = np.interp(s, s_at, 5.2 - 1.9 * on_edge) * (WET_HYST if wet else 1.0)
+        # pinning is a force along the contact line (~V^1/3), weight goes as V: per unit mass it falls
+        # as V^-2/3, so a big bead slides more freely than a small one
+        base = np.interp(s, s_at, 5.2 - 1.9 * on_edge) * (WET_HYST if wet else 1.0) * (v_bead / 3e-9) ** (-2 / 3)
         return min(base * (1 + 0.32 * nz), 0.8 * along_g(s))
 
     us = np.array([u for u, _ in path])

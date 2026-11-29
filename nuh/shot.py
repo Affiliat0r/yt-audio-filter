@@ -265,7 +265,7 @@ def far_plate(cam, k=1.0, moon=True):
     P = d[m] * th[:, None] - C  # moon-centred, metres
     ca, sa = math.cos(0.4), math.sin(0.4)
     P = P @ np.array([[ca, 0, -sa], [0, 1, 0], [sa, 0, ca]], np.float32).T
-    big = noise_fac(P, 1.1 / rm, 3, 0.5, seed=38)  # of 16 seeds, the most moon-like: seas grouped to one side
+    big = noise_fac(P, 1.1 / rm, 3, 0.5, seed=36)  # one continuous sweep of seas: no pair of dark patches to read as eyes
     seas = 1.0 + (0.36 - 1.0) * smoothstep(0.47, 0.56, big)
     mott = 0.85 + 0.27 * noise_fac(P, 6.0 / rm, 8, 0.5, seed=37)
     img[m] = (seas * mott)[:, None] * np.array([0.82, 0.88, 1.0], np.float32) * S.MOON_STRENGTH
@@ -518,7 +518,7 @@ def tree_layers(cam):
     premultiplied RGBA layers, each at one blur."""
     o = cam.o
     parts = tree_parts(o)
-    bark = np.array([0.03, 0.028, 0.018]) * (SKY_A * 3 + S.MOONLIGHT * 0.25 * MOON_COL / math.pi)
+    bark = np.array([0.03, 0.028, 0.018]) * (SKY_A * 3 + S.MOONLIGHT * 0.6 * MOON_COL / math.pi) + DECK * 0.05
     items = []
     for kind, pts, radii, nrm in parts:
         px, py, d = cam.project(pts)
@@ -732,7 +732,7 @@ class Leaf:
         # it, along the curled margin, which is where it glints
         hv_ = view + MD.astype(np.float32)
         hv_ /= np.linalg.norm(hv_, axis=1, keepdims=True)
-        wsm = (0.85 + 0.15 * wet)[:, None]  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
+        wsm = np.ones_like(wet)[:, None]  # the moon glints off the leaf's shape; its fine relief made speckle that churned frame to frame  # the glint sees the leaf's shape more than its fine relief; water fills the relief entirely
         ns = n * (1 - wsm) + n_geo * wsm
         ns /= np.linalg.norm(ns, axis=1, keepdims=True)
         nh = np.clip(np.sum(ns * hv_, 1), 0, 1)
@@ -877,7 +877,18 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
     bx = cv.box(float((px.min() + px.max()) / 2), float((py.min() + py.max()) / 2), float(max(px.max() - px.min(), py.max() - py.min()) / 2 + pr + 2))
     if bx is None:
         return
-    sl, X, Y = bx
+    sl, X0, Y0 = bx
+    # small drops: 2x2 more samples a pixel, so their glint is caught every frame and none is a square
+    jit = [(0.0, 0.0)] if pr * cv.SS > 24 else [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]
+    out_rgb, out_a = 0.0, 0.0
+    for jx, jy in jit:
+        rgb_j, a_j = _trace_ellipsoid(cam, E, X0 + jx / cv.SS, Y0 + jy / cv.SS, centres, axes, frame_R, leaf_img, leaf_plane)
+        out_rgb = out_rgb + rgb_j * a_j[..., None]
+        out_a = out_a + a_j
+    cv.put(sl, out_rgb / np.maximum(out_a, 1e-6)[..., None], out_a / len(jit))
+
+
+def _trace_ellipsoid(cam, E, X, Y, centres, axes, frame_R, leaf_img, leaf_plane):
     D = cam.rays(X, Y)
     O = cam.o
     Rm = np.asarray(frame_R, float)
@@ -924,8 +935,7 @@ def ellipsoid(cv, cam, E, centre, axes, frame_R, leaf_img=None, leaf_plane=None,
         rgb_sum += col * hit[..., None]
         a_sum += hit
     k = len(centres)
-    rgb = rgb_sum / np.maximum(a_sum, 1e-6)[..., None]
-    cv.put(sl, rgb, a_sum / k)
+    return rgb_sum / np.maximum(a_sum, 1e-6)[..., None], a_sum / k
 
 
 def pendant(cv, cam, E, contact, profile, leaf_img, scale=(1.0, 1.0), inner=None, neck=None):
@@ -1199,7 +1209,7 @@ class TipDrop:
         rg = spline_filter(rg, order=3, mode="nearest")  # smooth surface, smooth normals: no facets in the refraction
         # where the surface only closes the loop: no water surface there (widened, the patch's
         # edge cells are part of it)
-        op = binary_dilation(self.op[k], iterations=2)
+        op = binary_dilation(self.op[k], iterations=4)
         og = np.concatenate([op[:, -P_:], op, op[:, :P_]], 1).astype(np.float32)
         sx, sy = scale
         inv = np.array([1 / sx, 1 / sy, 1 / sx])
@@ -1414,6 +1424,11 @@ class Water:
         sh = S.SHUTTER / S.FPSP
         shutter = [t + sh * k / 3 for k in range(4)]
 
+        def on_leaf_px(q):
+            x, y, _ = cam.project(q)
+            xi, yi = int(np.clip(x, 0, cam.w - 1)), int(np.clip(y, 0, cam.h - 1))
+            return leaf_a[yi, xi] > 0.5
+
         def cap(u, v, axes, lift=0.0, shift=0.0):
             P, n, down, side = self.surf(u, v, R)
             ellipsoid(cv, cam, E, P + n * lift + down * shift, axes, np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(P, n))
@@ -1464,14 +1479,18 @@ class Water:
                 for k in range(48):
                     a_ = 2 * math.pi * k / 48
                     q = cen + down * math.cos(a_) * Rs * el + side * math.sin(a_) * Rs
+                    if not on_leaf_px(q):  # the sheet ends where the leaf does
+                        continue
                     ellipsoid(cv, cam, E, q + n * rim_r * 0.6, (rim_r * 1.6, rim_r * 1.6, rim_r), np.stack([down, side, n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
                 for phi in sp["phis"]:
                     if math.cos(phi) > 0.2:  # fingers, downstream
                         radial = math.cos(phi) * down + math.sin(phi) * side
                         q = cen + down * math.cos(phi) * Rs * el + side * math.sin(phi) * Rs + radial * rim_r * 2
+                        if not on_leaf_px(q):
+                            continue
                         ellipsoid(cv, cam, E, q + n * rim_r * 0.5, (rim_r * 3, rim_r * 1.1, rim_r * 0.9), np.stack([radial, np.cross(n, radial), n], 1), leaf_img=leaf_img, leaf_plane=(p, n))
             t_crown = 8 * sp["t_max"]
-            if 0.3 * sp["t_max"] < tau < t_crown and sp["crown"] > 0.2:
+            if False:  # (the crown: every review read it as a ring or blobs; a 65-degree hit throws its sheet forward instead)
                 # the crown: the sheet's rim lifts off the leaf as a thin wall leaning out, rising then
                 # breaking up from its top, which beads into the fingers that throw the droplets
                 g = (tau - 0.3 * sp["t_max"]) / (t_crown - 0.3 * sp["t_max"])
@@ -1530,7 +1549,7 @@ class Water:
             # past what the tip can hold: the bulb pulls away under its weight; the water between thins
             # to a thread at the rate surface tension and inertia allow, and breaks
             tau, tau_b = tl - tc, tb - tl
-            kr = self.tip.pick(m["v_rest"])
+            kr = self.tip.pick(0.6 * m["v_rest"])  # drained into the neck and thread; refilled as the thread retracts
             f_top, c_top, rb_top, opening = self.tip.body(kr, off)
             yb = self.bulb0[1] - 0.5 * S.NECK_A * tau * tau
             cb = np.array([self.bulb0[0], yb, self.bulb0[2]]) + off

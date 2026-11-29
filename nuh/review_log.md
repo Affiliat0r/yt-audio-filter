@@ -65,3 +65,8 @@ Round 8 from round 4: fix the drop/leaf occlusion (depth test), drop the pale we
 ### Round 8 — scoring noise
 Rounds 5–8 scored 4.4–5.1 against round 4's single 5.2, including round 8, which fixed a visible depth bug. Independent critics vary by about ±0.5 on similar packs, so from here each comparison uses the mean of two independent reviews. Round 4's pack and round 8's pack each get a second fresh critic (same prompt: only the pack's path).
 Round 8 critic's top fixes: (1) beads ghost discs, glints churn (33–60 % survive), slivers on the margin; (2) impacts leave nothing at the site, lamella not oblique; (3) "snowman" necking, short thick thread, no recoil, the pale shape right of the tip, the drop's overlap styled differently at different volumes; (4) no legible moon (owner keeps its size), clouds too bright; (5) rain boils, none over the sky.
+| 8 (2nd review) | 2026-11-29 | 4.8 | 6 | 3 | 4 | 6 | 5 | 5 | 4 | 6 |
+| 4 (2nd review) | 2026-11-29 | 4.5 | 4.5 | 3.5 | 3.5 | 6 | 5 | 5.5 | 4 | 5 |
+
+Two-review means: round 4 = 4.85, round 8 = 4.8. A difference under 0.25 between two-review means is counted as a tie (single reviews of the same pack differ by up to 0.7); on a tie the newer version is kept, as it carries real fixes. Round 9 builds on round 8.
+Shared asks across the four latest reviews: beads as lenses (rim, steady glint), glints that persist; impacts skewed downslope, no floating blobs past the edge, a kept bead at the site; necking narrower above than the bulb (no snowman), the tip patch; a moon that can't read as a face; the dead-black left third; rain in depth.
