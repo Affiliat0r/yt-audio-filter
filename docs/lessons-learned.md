@@ -242,7 +242,22 @@ Diyanet's recordings; a soft clay diorama at golden hour (since 2026-11-15, afte
 harakat, randomised"). A single letter with its hareke is far taller than the
 letter alone: at 470 px its damme touched the bunting, so marked letter cards
 are fitted to 360 px of ink and hung lower (`letterStation`). Check stills of
-the tallest marks (damme over هـ) whenever a card size changes. Diyanet refuses the sandboxed
+the tallest marks (damme over هـ) whenever a card size changes.
+
+**In trial (2026-12-12), not published:** a *paper* style (`render.py --style paper`)
+and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
+- Paper: an artist's desk from above; a brush paints each letter in watercolour
+  in writing order (glyph thinned to a centre line, traced from its top-right
+  end; body, then dots, then the hareke after a dip in its colour). The owner
+  rejected the first two tries as too literal ("a canvas board in the garden",
+  "plain paper"): asked for "creative", go to a whole scene, not a texture.
+- Voice B: Diyanet's own recordings re-voiced (ElevenLabs Voice Changer, then
+  WORLD: F0 ~290 Hz, formants +12%), so pronunciation and timing stay human.
+  Text-to-speech was tried first and sounded fake (owner) and misread (Whisper
+  2/6 for edge-tts, 5/6 for ElevenLabs). The besmele is never dubbed. The free
+  ElevenLabs plan allows no library, designed or cloned voices via the API.
+- Not done, on purpose: a voice cloned or derived from Niloya's (a real voice
+  actress); no Niloya audio is used. Diyanet refuses the sandboxed
 shell (403): run `fetch_audio` from PowerShell.
 
 ## Surah Nuh, the leaf in the rain (`nuh/`)

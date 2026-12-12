@@ -175,12 +175,22 @@ def main() -> None:
     ap.add_argument("lesson", nargs="?", default="harfler")
     ap.add_argument("--thumbnail", action="store_true", help="write the YouTube thumbnail instead of the video")
     ap.add_argument("--stills", help="comma-separated times; write PNGs instead of a video")
+    ap.add_argument("--style", choices=["garden", "paper"], default="garden",
+                    help="paper: each letter painted large on a sheet of paper, no garden")
+    ap.add_argument("--voice", choices=["diyanet", "b"], default="diyanet",
+                    help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays")
     args = ap.parse_args()
 
     tl = episode(args.lesson)
+    if args.voice == "b":
+        from elifba.dub import dub_timeline
+        dub_timeline(tl)
+    if args.style != "garden":
+        tl["style"] = args.style
     if tl["duration"] > tl["max_seconds"]:
         raise SystemExit(f"{tl['duration']:.0f} s is over the {tl['max_seconds']} s limit")
-    name = f"elifba_{args.lesson}"
+    name = (f"elifba_{args.lesson}" + ("" if args.style == "garden" else f"_{args.style}")
+            + ("" if args.voice == "diyanet" else f"_voice{args.voice}"))
     if args.thumbnail:
         print(thumbnail(tl, OUT_DIR / f"{name}_thumb.jpg"))
         return
