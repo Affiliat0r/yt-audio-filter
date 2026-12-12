@@ -1440,6 +1440,9 @@
   const CUP = { x: 1715, y: 150 };
   const REST = { x: 1868, y: 1045, ang: -Math.PI / 2 };   // upright at the right edge, clear of the sheet
   const BRUSH = 1.7;                                       // the brush in proportion to the large letter
+  // slow and measured, so the child sees how the letter is formed (owner, 2026-12-12)
+  const STROKE_SPEED = 260;                                // px a second along a stroke
+  const DAB_SECONDS = 0.45;                                // a dot pressed and lifted
   // bottles of ink, one per colour the brush paints with, in a column beside the sheet
   const INKS = ["#232A55", "#D4441C", "#1E6FC4", "#1E8A4C", "#5B3A1E", "#D9601F", "#6B4FB8", "#C9401A"]
     .map((col, i) => [col, 1715, 300 + i * 93]);
@@ -1615,7 +1618,7 @@
         travel(scr(st.path[0]));
         const dab = st.kind === "dot";               // harakat are always strokes, never round dabs
         ev.push({ type: dab ? "dab" : "stroke", piece: pi, stroke: si, color: col,
-                  dur: dab ? 0.16 : Math.min(1.6, Math.max(0.18, st.len / 900)) });
+                  dur: dab ? DAB_SECONDS : Math.max(0.5, st.len / STROKE_SPEED) });
         pos = scr(st.path[st.path.length - 1]);
       });
     });
@@ -1623,7 +1626,7 @@
     ev.push({ type: "rest", at: { x: REST.x, y: REST.y }, dur: 0 });
     // fit the performance into the scene's window, speeding it up if it would not fit
     let w0, w1;
-    if (sc.type === "letter") { w0 = sc.start + 0.15; w1 = (sc.paint ? sc.paint[1] : sc.start + 2.75) + 0.3; }
+    if (sc.type === "letter") { w0 = sc.paint ? sc.paint[0] : sc.start + 0.6; w1 = sc.paint ? sc.paint[1] : sc.start + 8.6; }
     else if (sc.type === "besmele") { w0 = sc.start + 0.4; w1 = sc.end - 0.6; }
     else if (sc.type === "title") { w0 = sc.start + 0.55; w1 = sc.end - 0.25; }
     else { w0 = sc.start + 0.6; w1 = sc.start + 4.2; }
@@ -1631,7 +1634,7 @@
     const k = Math.min(1, (w1 - w0) / natural);
     let t = w0;
     for (const e of ev) { e.t0 = t; t += e.dur * k; e.t1 = t; }
-    return (sc._brush = { ev, end: t });
+    return (sc._brush = { ev, end: t, natural });
   }
   /** At time t: each stroke's painted fraction, and where the brush is. */
   function brushAt(sc, t) {
@@ -1894,7 +1897,7 @@
   window.__brushTimes = () => (PAPER ? paperScenes.map((sc) => {
     const { ev, end } = brushPlan(sc);
     const strokes = ev.filter((e) => e.type === "stroke" || e.type === "dab");
-    return { type: sc.type, start: sc.start, text: sc.text || null, lastStroke: strokes.length ? strokes[strokes.length - 1].t1 : null, rest: end };
+    return { type: sc.type, start: sc.start, text: sc.text || null, lastStroke: strokes.length ? strokes[strokes.length - 1].t1 : null, rest: end, natural: brushPlan(sc).natural };
   }) : []);
   window.__ready = document.fonts.ready.then(() =>
     Promise.all([

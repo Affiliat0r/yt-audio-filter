@@ -48,6 +48,21 @@ APPEAR = 1.3        # the camera glides to the next tulip, it blooms, the letter
 #: the silence for the child to answer (GUESS) start: the letter must be finished first.
 APPEAR_PAPER = 3.2
 PAINT_START, PAINT_END = 0.75, 2.75     # within APPEAR_PAPER: when the brush paints
+#: Slow, measured writing (owner, 2026-12-12: "the writing should be slow and measured
+#: so the formation of the letter is clear"): each letter gets the time its own painting
+#: takes at that pace, measured once from the engine by ``python -m elifba.paint_times``
+#: (rerun it whenever the brush's speed or the letters' size changes). A lesson then
+#: shows as many letters as fit in five minutes.
+PAINT_TIMES_FILE = ROOT / "data" / "paint_times.json"
+PAINT_TIMES: Dict[str, float] = (json.loads(PAINT_TIMES_FILE.read_text(encoding="utf-8"))
+                                 if PAINT_TIMES_FILE.exists() else {})
+SHEET_IN = 0.6                          # the fresh sheet slides in before the brush starts
+SETTLE = 0.4                            # the brush back at rest, then the silence
+BESMELE_PAINT = 12.0                    # the besmele is written calmly too, at least this long
+
+
+def paint_seconds(text: str) -> float:
+    return PAINT_TIMES.get(text, 8.0)
 PAUSE = 2.2         # silence after each hearing: time to say it back (the last one ends
                     # with the letter flying up into the bunting)
 HEARINGS = 2        # how many times each name is said
@@ -445,8 +460,11 @@ def letter_segment(s: Script, item: Dict, number: int, marked: bool, paper: bool
                          rim=color_of(letter), mark=item.get("mark", MARK_COLOR) if marked else None,
                          heavy=letter in HEAVY, number=number)
     if paper:
-        scene["paint"] = [round(s.t + PAINT_START, 3), round(s.t + PAINT_END, 3)]
-    s.wait(APPEAR_PAPER if paper else APPEAR)
+        natural = paint_seconds(item["text"])
+        scene["paint"] = [round(s.t + SHEET_IN, 3), round(s.t + SHEET_IN + natural, 3)]
+        s.wait(SHEET_IN + natural + SETTLE)
+    else:
+        s.wait(APPEAR)
     if item.get("quiz"):
         s.wait(GUESS)                  # the child names it first
         s.play(item["sound"], target="letter")
@@ -468,10 +486,37 @@ def _thumb_word(items: List[Dict]) -> Optional[Dict]:
     return {"word": pick["text"], "syllables": [x["text"] for x in pick["syllables"]], "mark": pick.get("mark")}
 
 
-def episode(lesson: str = "harfler", style: str = "garden") -> Dict:
+def paper_letter_length(item: Dict) -> float:
+    """How long a quiz letter takes in the paper style: painted, silence, said, pause."""
+    return SHEET_IN + paint_seconds(item["text"]) + SETTLE + GUESS + duration(item["sound"]) + PAUSE
+
+
+def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) -> Dict:
     number, make, subtitle, marked = LESSONS[lesson]
     paper = style == "paper"
     items = make()
+    if paper and fit and items and items[0].get("quiz"):
+        # slow writing takes time: as many letters as fit in the lesson's limit
+        budget = LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS) - (0.6 + BESMELE_PAINT + 1.0) - 3.4 - 6.5 - 1.0
+        # keep the harakat balanced and no alphabet neighbours side by side
+        kept, used, pool = [], 0.0, list(items)
+        while pool:
+            counts = {h: sum(k.get("hareke") == h for k in kept) for h in ("fetha", "kesra", "damme")}
+            def fits(it):
+                if kept and abs(JE.index(kept[-1]["letter"]) - JE.index(it["letter"])) <= 1:
+                    return False
+                return "hareke" not in it or counts[it["hareke"]] <= min(counts.values())
+            nxt = next((it for it in pool if fits(it)), None)
+            if nxt is None:
+                break
+            need = paper_letter_length(nxt)
+            if used + need > budget:
+                pool.remove(nxt)
+                continue
+            kept.append(nxt)
+            pool.remove(nxt)
+            used += need
+        items = kept
     if items and "syllables" in items[0]:
         # as many words as fit: besmele (~8.6 s), title (3.4 s) and outro (6.5 s) take the rest
         items = fit_items(items, LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS) - 8.6 - 3.4 - 6.5 - 1.0)
@@ -480,8 +525,11 @@ def episode(lesson: str = "harfler", style: str = "garden") -> Dict:
     scene = s.open_scene("besmele")
     s.chapters.append({"t": 0.0, "title": "Besmele"})     # YouTube wants the first chapter at 0:00
     s.wait(0.6)
+    said = s.t
     s.play(BESMELE, target="besmele", kind="quran")
     s.wait(1.0)
+    if paper:                                     # long enough for the brush to write it calmly
+        s.wait(max(0.0, said + BESMELE_PAINT + 0.4 - s.t))
     s.close_scene(scene)
 
     scene = s.open_scene("title", subtitle=subtitle)
