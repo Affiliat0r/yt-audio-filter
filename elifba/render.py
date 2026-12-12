@@ -181,12 +181,10 @@ def main() -> None:
                     help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays")
     args = ap.parse_args()
 
-    tl = episode(args.lesson)
+    tl = episode(args.lesson, style=args.style)     # the paper style has its own timing (paint, then the silence)
     if args.voice == "b":
         from elifba.dub import dub_timeline
         dub_timeline(tl)
-    if args.style != "garden":
-        tl["style"] = args.style
     if tl["duration"] > tl["max_seconds"]:
         raise SystemExit(f"{tl['duration']:.0f} s is over the {tl['max_seconds']} s limit")
     name = (f"elifba_{args.lesson}" + ("" if args.style == "garden" else f"_{args.style}")
