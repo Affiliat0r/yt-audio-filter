@@ -257,7 +257,19 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   2/6 for edge-tts, 5/6 for ElevenLabs). The besmele is in voice B too (owner). The free
   ElevenLabs plan allows no library, designed or cloned voices via the API.
 - Not done, on purpose: a voice cloned or derived from Niloya's (a real voice
-  actress); no Niloya audio is used. Diyanet refuses the sandboxed
+  actress); no Niloya audio is used.
+- Owner's notes since (2026-12-12): the brush dips into **inkwells** (not palette
+  pans), is **1.7x** bigger, and **writes slowly and measured** (260 px/s, a dot
+  0.45 s) so the letter's formation is visible. Each letter gets its own measured
+  paint time (`python -m elifba.paint_times`, rerun when the brush or letters
+  change); to stay under five minutes ders 3b shows 17 of 28 letters, harakat
+  balanced (owner chose this over two parts or a longer video).
+- One critic round (two reviews, mean 4.35) found real bugs (no answer silence,
+  vector-looking paint, brush jumps, voice B misheard); the owner then stopped the
+  loop: "no more critic review rounds, you're wasting time". Act on the owner's notes.
+- A render whose output file is open in a video player cannot be replaced on
+  Windows (`PermissionError` on `partial.replace`): the finished render stays as
+  `.partial.mp4`. Close the player first, or render to a new name. Diyanet refuses the sandboxed
 shell (403): run `fetch_audio` from PowerShell.
 
 ## Surah Nuh, the leaf in the rain (`nuh/`)
