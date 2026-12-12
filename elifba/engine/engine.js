@@ -1437,18 +1437,19 @@
   // right and out to the left, under the palette and the water glass.
   const PAPER = TL.style === "paper";
   const SHEET = { cx: W / 2 - 60, cy: H / 2 + 6, w: 1080, h: 880 };
-  const PALETTE = { x: 1745, y: 655 };
-  const CUP = { x: 1745, y: 165 };
-  const REST = { x: 1690, y: 985, ang: -2.25 };
-  const PANS = [["#232A55", -60, -150], ["#D4441C", 60, -150], ["#1E6FC4", -60, -40], ["#1E8A4C", 60, -40],
-                ["#7E3FA0", -60, 70], ["#D9841A", 60, 70], ["#B5174F", -60, 180], ["#5B3A1E", 60, 180]];
+  const CUP = { x: 1715, y: 150 };
+  const REST = { x: 1868, y: 1045, ang: -Math.PI / 2 };   // upright at the right edge, clear of the sheet
+  const BRUSH = 1.7;                                       // the brush in proportion to the large letter
+  // bottles of ink, one per colour the brush paints with, in a column beside the sheet
+  const INKS = ["#232A55", "#D4441C", "#1E6FC4", "#1E8A4C", "#5B3A1E", "#D9601F", "#6B4FB8", "#C9401A"]
+    .map((col, i) => [col, 1715, 300 + i * 93]);
   const WC_INK = "#232A55";                         // deep indigo-black: apart from the kesra's blue
   const DEEP = { "#E4572E": "#D4441C", "#1C7CB8": "#1E6FC4", "#2A9D5B": "#1E8A4C" };   // harakat, a shade deeper
   function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-  const panOf = (hex) => { const [r0, g0, b0] = rgbOf(hex);
-    const pn = PANS.reduce((a, b) => { const [r, g, bb] = rgbOf(b[0]); const d = (r - r0) ** 2 + (g - g0) ** 2 + (bb - b0) ** 2;
-      return d < a[0] ? [d, b] : a; }, [1e9, PANS[0]])[1];
-    return { x: PALETTE.x + pn[1], y: PALETTE.y + pn[2] }; };
+  const panOf = (hex) => { const [r0, g0, b0] = rgbOf(hex);           // the mouth of that colour's bottle
+    const pn = INKS.reduce((a, b) => { const [r, g, bb] = rgbOf(b[0]); const d = (r - r0) ** 2 + (g - g0) ** 2 + (bb - b0) ** 2;
+      return d < a[0] ? [d, b] : a; }, [1e9, INKS[0]])[1];
+    return { x: pn[1], y: pn[2], col: pn[0] }; };
 
   let deskC = null, sheetC = null, propsC = null, paperSheet = null;
   function desk() {
@@ -1519,24 +1520,26 @@
     if (propsC) return propsC;
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d");
-    // the palette: a white enamel tray, matte cakes of watercolour in their wells
-    g.save(); g.translate(PALETTE.x, PALETTE.y);
-    g.shadowColor = "rgba(40,20,5,0.45)"; g.shadowBlur = 24; g.shadowOffsetY = 10;
-    g.fillStyle = "#F4F1EA"; g.beginPath(); g.roundRect(-125, -235, 250, 500, 30); g.fill();
-    g.shadowColor = "transparent";
-    const r = rnd(41);
-    for (const [col, x, y] of PANS) {
-      g.fillStyle = "#E2DDD2"; g.beginPath(); g.roundRect(x - 44, y - 40, 88, 80, 10); g.fill();
-      g.fillStyle = col; g.beginPath(); g.roundRect(x - 37, y - 33, 74, 66, 8); g.fill();
-      for (let k = 0; k < 40; k++) {                 // a used cake: worn, uneven, a little cracked
-        g.fillStyle = `rgba(${r() < 0.5 ? "255,255,255" : "0,0,0"},${0.05 + 0.08 * r()})`;
-        g.beginPath(); g.arc(x - 34 + r() * 68, y - 30 + r() * 60, 2 + r() * 9, 0, 7); g.fill();
-      }
-      g.strokeStyle = "rgba(255,255,255,0.25)"; g.lineWidth = 2;
-      g.beginPath(); g.ellipse(x, y, 22, 14, 0.3, 0.2, 2.6); g.stroke();
+    // inkwells seen from above: a round, thick glass pot, the ink dark through the glass,
+    // a raised rim around the open mouth where the brush goes in
+    for (const [col, x, y] of INKS) {
+      g.save(); g.translate(x, y);
+      g.shadowColor = "rgba(40,20,5,0.5)"; g.shadowBlur = 18; g.shadowOffsetY = 8; g.shadowOffsetX = 5;
+      const body = g.createRadialGradient(-12, -12, 6, 0, 0, 44);
+      body.addColorStop(0, css(mix(shade(col, -0.1), [230, 240, 245], 0.35)));
+      body.addColorStop(0.7, css(shade(col, -0.35)));
+      body.addColorStop(1, css(shade(col, -0.6)));
+      g.fillStyle = body; g.beginPath(); g.arc(0, 0, 43, 0, 7); g.fill();
+      g.shadowColor = "transparent";
+      g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 41, 3.5, 5.0); g.stroke();
+      const rim = g.createRadialGradient(-4, -4, 10, 0, 0, 26);
+      rim.addColorStop(0, "rgba(240,246,250,0.95)"); rim.addColorStop(1, "rgba(160,175,185,0.95)");
+      g.fillStyle = rim; g.beginPath(); g.arc(0, 0, 25, 0, 7); g.fill();                              // the glass rim of the mouth
+      g.fillStyle = col; g.beginPath(); g.arc(0, 0, 18, 0, 7); g.fill();                              // the ink
+      g.fillStyle = "rgba(255,255,255,0.55)"; g.beginPath(); g.ellipse(-6, -7, 6, 3, -0.6, 0, 7); g.fill();
+      g.restore();
     }
-    g.restore();
-    // a glass of water above the palette, for rinsing between colours
+    // a glass of water above the bottles, for rinsing between colours
     g.save(); g.shadowColor = "rgba(40,20,5,0.35)"; g.shadowBlur = 20; g.shadowOffsetY = 8;
     g.fillStyle = "rgba(225,240,245,0.85)"; g.beginPath(); g.arc(CUP.x, CUP.y, 108, 0, 7); g.fill(); g.restore();
     const wg = g.createRadialGradient(CUP.x - 20, CUP.y - 20, 10, CUP.x, CUP.y, 96);
@@ -1544,7 +1547,7 @@
     g.fillStyle = wg; g.beginPath(); g.arc(CUP.x, CUP.y, 92, 0, 7); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.8)"; g.lineWidth = 5; g.beginPath(); g.arc(CUP.x, CUP.y, 100, 3.6, 4.6); g.stroke();
     // a second brush and a pencil, resting at the left edge, pointing away from the paper
-    drawBrushOn(g, 150, 700, -1.35, "#7E3FA0", 0.85);
+    drawBrushOn(g, 150, 760, -1.35, "#7E3FA0", 0.85 * BRUSH);
     return (propsC = c);
   }
   /** A round watercolour brush, its tip at (x, y), the handle along angle ``ang``. */
@@ -1606,7 +1609,7 @@
         const col = st.kind === "mark" ? pc.mark : pc.body;
         if (col !== color) {
           if (color) { travel({ x: CUP.x, y: CUP.y }); ev.push({ type: "rinse", at: { x: CUP.x, y: CUP.y }, dur: 0.28 }); }
-          const pan = panOf(col); travel(pan); ev.push({ type: "dip", at: pan, dur: 0.2, color: col }); color = col;
+          const pan = panOf(col); travel(pan); ev.push({ type: "dip", at: pan, dur: 0.3, color: col }); color = col;
         }
         const scr = (q) => ({ x: pc.x - pc.sp.ax + q[0], y: pc.y - pc.sp.ay + q[1] });
         travel(scr(st.path[0]));
@@ -1651,7 +1654,8 @@
         const toRest = e.to.x === REST.x && e.to.y === REST.y, fromRest = e.from.x === REST.x && e.from.y === REST.y;
         brush.ang = toRest ? lerp(-0.75, REST.ang, kk) : fromRest ? lerp(REST.ang, -0.75, kk) : -0.75;
       } else if (e.type === "dip") {
-        brush.pos = { x: e.at.x + Math.sin(k * 12) * 6, y: e.at.y + Math.sin(Math.PI * k) * 8 }; brush.ang = -0.75; brush.lift = 0.05;
+        brush.pos = { x: e.at.x, y: e.at.y }; brush.ang = -0.75; brush.lift = 0.05;
+        brush.dip = { x: e.at.x, y: e.at.y, col: e.at.col || e.color, k, sink: Math.sin(Math.PI * k) };
       } else if (e.type === "rinse") {
         brush.pos = { x: e.at.x + Math.sin(k * Math.PI * 6) * 22, y: e.at.y + Math.cos(k * Math.PI * 4) * 12 }; brush.ang = -0.75; brush.lift = 0.05;
       } else if (e.type === "stroke" || e.type === "dab") {
@@ -1818,7 +1822,21 @@
     }
     ctx.drawImage(props(), 0, 0);                     // the sheets slide under the palette and the glass
     const b = brush ? brush.brush || brush : { pos: { x: REST.x, y: REST.y }, ang: REST.ang, lift: 0, color: WC_INK };
-    drawBrushOn(ctx, b.pos.x, b.pos.y, b.ang, b.color, 1 + 0.06 * b.lift, b.lift);
+    const sink = b.dip ? b.dip.sink : 0;               // going down into the bottle, it looks a little smaller
+    drawBrushOn(ctx, b.pos.x, b.pos.y, b.ang, b.color, BRUSH * (1 + 0.06 * b.lift - 0.06 * sink), b.lift);
+    if (b.dip && sink > 0.15) {                        // the ink closes over the tip, and ripples
+      const { x, y, col, k } = b.dip;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 18, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.ellipse(x - 6, y - 7, 6, 3, -0.6, 0, 7); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.arc(x, y, 18, 0, 7); ctx.clip();
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - k)})`; ctx.lineWidth = 1.5;
+      for (const rr of [6 + 14 * k, 2 + 10 * k]) { ctx.beginPath(); ctx.arc(x + 3, y + 3, rr, 0, 7); ctx.stroke(); }
+      ctx.restore();
+      // the handle above the ink stays: redraw it from the ferrule up
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(x, y, 18, 0, 7, true); ctx.clip("evenodd");
+      drawBrushOn(ctx, b.pos.x, b.pos.y, b.ang, b.color, BRUSH * (1 - 0.06 * sink), b.lift);
+      ctx.restore();
+    }
   }
 
   // ---------------------------------------------------------------- frame
