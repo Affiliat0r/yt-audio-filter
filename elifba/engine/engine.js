@@ -1735,9 +1735,12 @@
       ctx.save(); ctx.shadowColor = "rgba(40,20,5,0.45)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 12;
       ctx.drawImage(sheet(), SHEET.cx - SHEET.w / 2, SHEET.cy - SHEET.h / 2); ctx.restore();
       const cam = { x: 0, y: 0 };
-      if (sc.type === "besmele") drawBesmele(sc, t, cam);
-      if (sc.type === "title") drawTitle(sc, t, cam);
-      if (sc.type === "outro") drawOutro(sc, t, cam);
+      // the opening and ending are laid out for the whole frame: fit them onto the sheet
+      const onSheet = (cy0, k, fn) => { ctx.save(); ctx.translate(SHEET.cx, SHEET.cy); ctx.scale(k, k);
+        ctx.translate(-W / 2, -cy0); fn(); ctx.restore(); };
+      if (sc.type === "besmele") onSheet(470, 0.62, () => drawBesmele(sc, t, cam));
+      if (sc.type === "title") onSheet(420, 0.72, () => drawTitle(sc, t, cam));
+      if (sc.type === "outro") onSheet(H / 2, 0.85, () => drawOutro(sc, t, cam));
       if (sc.type === "thumb") drawThumb(sc, t, cam);
     }
     drawBrushOn(ctx, brush.pos.x, brush.pos.y, brush.ang, brush.paint, 1 + 0.06 * brush.lift, brush.lift);

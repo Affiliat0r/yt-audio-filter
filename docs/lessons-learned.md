@@ -254,7 +254,7 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
 - Voice B: Diyanet's own recordings re-voiced (ElevenLabs Voice Changer, then
   WORLD: F0 ~290 Hz, formants +12%), so pronunciation and timing stay human.
   Text-to-speech was tried first and sounded fake (owner) and misread (Whisper
-  2/6 for edge-tts, 5/6 for ElevenLabs). The besmele is never dubbed. The free
+  2/6 for edge-tts, 5/6 for ElevenLabs). The besmele is in voice B too (owner). The free
   ElevenLabs plan allows no library, designed or cloned voices via the API.
 - Not done, on purpose: a voice cloned or derived from Niloya's (a real voice
   actress); no Niloya audio is used. Diyanet refuses the sandboxed

@@ -14,8 +14,8 @@ listen to every lesson's syllables before publishing a dubbed render.
 
 The key is read from ``~/.yt-audio-filter/elevenlabs_key.txt``. Results are cached
 under ``elifba/audio/dub_b/`` (gitignored, like all audio), mirroring the source
-path, so a lesson re-renders without new API calls. The besmele is never dubbed:
-Quran recitation stays the reciter's own.
+path, so a lesson re-renders without new API calls. The besmele is dubbed too
+(owner, 2026-12-12: one voice for the whole lesson).
 
     python -m elifba.dub karisik_hareke      # dub every voice clip one lesson uses
 """
@@ -107,10 +107,8 @@ def dubbed(path: Path) -> Path:
 
 
 def dub_timeline(timeline: dict) -> dict:
-    """Point every voice clip of a timeline at its voice-B version (not the besmele)."""
+    """Point every clip of a timeline, the besmele included, at its voice-B version."""
     for item in timeline["audio"]:
-        if item["kind"] != "voice":
-            continue
         item["path"] = str(dubbed(ROOT / item["path"]).relative_to(ROOT)).replace("\\", "/")
     return timeline
 
@@ -118,6 +116,6 @@ def dub_timeline(timeline: dict) -> dict:
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     tl = episode(sys.argv[1] if len(sys.argv) > 1 else "karisik_hareke")
-    paths = sorted({a["path"] for a in tl["audio"] if a["kind"] == "voice"})
+    paths = sorted({a["path"] for a in tl["audio"]})
     for i, p in enumerate(paths):
         print(f"{i + 1}/{len(paths)}", p, "->", dubbed(ROOT / p).relative_to(ROOT), flush=True)
