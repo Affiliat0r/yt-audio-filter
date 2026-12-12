@@ -532,6 +532,42 @@ whose only change the owner asked for (the tip-lobe fix) was kept at a 0.25 dip.
 
 ---
 
+## 2026-12-12 — a Niloya upload went out titled "full_nSJck54it8w"
+
+**Symptom.** The cut Niloya 40–52 render was published as `full_nSJck54it8w`,
+description "From: Unknown". The render and the upload both "succeeded".
+
+**What we tried.** Retrying `fetch_yt_metadata` six times, assuming the flaky
+connection of that morning (downloads were dropping mid-stream). Every retry
+failed the same way, which ruled the network out.
+
+**Root cause.** Two things together. `fetch_yt_metadata` asked only the pinned
+`tv_embedded/ios/web_embedded/android` clients, and Niloya blocks embedded
+playback ("contains content from Niloya, who has blocked it from display on
+this website"), so the lookup failed on every Niloya video. And
+`download_video_with_metadata` treats a failed lookup as non-fatal: it returns
+the cache file's name as the title, which `upload_to_youtube` published.
+
+**Fix.** `METADATA_CLIENT_ATTEMPTS` tries yt-dlp's default clients first, the
+pinned cascade behind (the same order downloads use since 2026-11-21).
+`upload_to_youtube` refuses stub metadata (`is_stub_metadata`: channel
+"Unknown" and a title that is the file's name). The live video was corrected
+with `videos().update`. Send only `title/description/tags/categoryId`: sending
+back the whole snippet left YouTube's `localized` title in place and the update
+silently kept the old title.
+
+**Rules:**
+
+- A fallback that keeps a pipeline running must not reach a publish step. Make
+  the publishing end refuse the stand-in.
+- When a client list is pinned in one place (downloads), grep for the other
+  copies (metadata, captions) when it changes.
+- After any upload, read the title back before reporting it.
+
+**Guards:** `tests/test_stub_metadata.py`.
+
+---
+
 ## 2026-11-29 — timing ayat to a recitation: Whisper, not silence
 
 **Symptom.** To switch ayat in the reciter's pauses, the plan was to refine

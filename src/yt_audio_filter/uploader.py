@@ -787,6 +787,14 @@ def apply_source_thumbnail(
         return False
 
 
+def is_stub_metadata(meta: "VideoMetadata") -> bool:
+    """True for the filename stand-in ``download_video_with_metadata`` returns
+    when the metadata lookup failed: no channel, and a title that is just the
+    cache file's name."""
+    stem = Path(meta.file_path).stem if getattr(meta, "file_path", None) else None
+    return (meta.channel or "Unknown") == "Unknown" and (not meta.title or meta.title == stem)
+
+
 def upload_to_youtube(
     video_path: Path,
     original_metadata: Optional["VideoMetadata"] = None,
@@ -815,6 +823,14 @@ def upload_to_youtube(
         raise YouTubeUploadError(f"Video file not found: {video_path}")
 
     # Generate SEO-optimized metadata
+    if original_metadata and is_stub_metadata(original_metadata):
+        # download_video_with_metadata falls back to the file name when the
+        # metadata lookup fails; publishing that put "full_<id>" on the channel
+        # as a title, with "From: Unknown" (2026-12-12). Stop instead.
+        raise YouTubeUploadError(
+            f"Not uploading {video_path.name}: the source's metadata could not be fetched "
+            f"(title {original_metadata.title!r}, channel {original_metadata.channel!r})"
+        )
     if original_metadata:
         title = resolve_upload_title(original_metadata.title, fallback=video_path.stem)
         description = generate_seo_description(

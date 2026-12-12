@@ -21,6 +21,14 @@ class YouTubeMetadata:
     duration: int = 0
 
 
+#: yt-dlp's default clients first, the pinned cascade behind them (as in
+#: ``youtube.YTDLP_CLIENT_ATTEMPTS``). The pinned list alone failed on every
+#: Niloya video (2026-12-12): the owner blocks embedded playback, so the
+#: ``*_embedded`` clients answer "blocked it from display on this website", and
+#: an upload went out titled with the cache file's name.
+METADATA_CLIENT_ATTEMPTS = (None, ("tv_embedded", "ios", "web_embedded", "android"))
+
+
 def fetch_yt_metadata(url: str) -> YouTubeMetadata:
     """Fetch a YouTube video's metadata without downloading the media."""
     ensure_ytdlp_available()
@@ -28,27 +36,27 @@ def fetch_yt_metadata(url: str) -> YouTubeMetadata:
 
     import yt_dlp
 
-    ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "skip_download": True,
-        "extractor_args": {
-            "youtube": {"player_client": ["tv_embedded", "ios", "web_embedded", "android"]},
+    info = None
+    errors = []
+    for clients in METADATA_CLIENT_ATTEMPTS:
+        extractor_args = {
             # Neutralize bgutil script mode's slow Deno cold-start (see
             # youtube.download_stream for the same guard).
             "youtubepot-bgutilscript": {"script_path": ["__disabled__"]},
-        },
-    }
-
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-        if info is None:
-            raise YouTubeDownloadError(f"yt-dlp returned no info for {url}")
-    except Exception as e:
-        if isinstance(e, YouTubeDownloadError):
-            raise
-        raise YouTubeDownloadError(f"Failed to fetch metadata for {url}: {e}")
+        }
+        if clients:
+            extractor_args["youtube"] = {"player_client": list(clients)}
+        ydl_opts = {"quiet": True, "no_warnings": True, "skip_download": True, "extractor_args": extractor_args}
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            if info:
+                break
+            errors.append(f"{clients or 'default'}: no info")
+        except Exception as e:  # noqa: BLE001 - every failure moves on to the next client set
+            errors.append(f"{clients or 'default'}: {e}")
+    if not info:
+        raise YouTubeDownloadError(f"Failed to fetch metadata for {url}: " + " | ".join(errors))
 
     return YouTubeMetadata(
         video_id=info.get("id", "unknown"),
