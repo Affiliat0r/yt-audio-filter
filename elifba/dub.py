@@ -92,22 +92,154 @@ def speech_to_speech(src: Path, dst: Path) -> None:
     raise RuntimeError(f"speech-to-speech failed for {src.name}: {last}")
 
 
+#: From most childlike to mildest. Each clip takes the first that Whisper hears the way it
+#: hears Diyanet's original (review round 1: the strongest shift alone lost consonants,
+#: Whisper 5-6/28 against 19-20/28 for the originals).
+VARIANTS = [(290.0, 1.12), (270.0, 1.09), (250.0, 1.06), (230.0, 1.03)]
+MANIFEST = DUB_DIR / "manifest.json"
+_whisper = None
+
+
+def hear(path: Path) -> str:
+    global _whisper
+    if _whisper is None:
+        from faster_whisper import WhisperModel
+        _whisper = WhisperModel("medium", device="cpu", compute_type="int8")
+    segs, _ = _whisper.transcribe(str(path), language="ar", beam_size=5)
+    return " ".join(s.text.strip() for s in segs)
+
+
+def norm(text: str) -> str:
+    """Letters only: no harakat, tatweel or spaces; alif and ya forms unified; drawn-out letters once."""
+    import re
+    marks = "\u064B-\u065F\u0670\u06D6-\u06ED\u0640"
+    text = re.sub("[" + marks + r"\s.,!?\u060C\u061F]", "", text)
+    for a, b in (("\u0623", "\u0627"), ("\u0625", "\u0627"), ("\u0622", "\u0627"), ("\u0649", "\u064A"), ("\u0629", "\u0647")):
+        text = text.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", text)
+
+
+def syllable(text: str) -> tuple:
+    """(consonant, vowel) of what Whisper heard: a syllable is right when both are.
+    Exact text is too strict for single syllables ("ت" and "ته" are both "te")."""
+    n = norm(text)
+    if not n:
+        return ("", "")
+    rest = n[1:3]
+    vowel = "u" if "\u0648" in rest else "i" if "\u064A" in rest else "a"
+    return (n[0], vowel)
+
+
+def trim(src: Path, dst: Path) -> None:
+    """Cut the silence and room noise around a clip (Whisper hallucinated "شكرا" on it)."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af",
+                    "silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.03,areverse,"
+                    "silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.06,areverse,"
+                    "afade=t=in:d=0.01", "-ac", "1", "-ar", "44100", str(dst)], check=True)
+
+
+BATCH_DIR = DUB_DIR / "_batch"
+
+
+def batch_sts(paths: list) -> None:
+    """Send every clip through the Voice Changer in one recording, 0.8 s apart, and cut
+    it back into clips. Alone, a 0.4-1 s syllable lost its consonant (بُ came back "نه");
+    with the others around it the converter keeps more of them."""
+    import json
+    import soundfile as sf
+
+    BATCH_DIR.mkdir(parents=True, exist_ok=True)
+    index = BATCH_DIR / "index.json"
+    known = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
+    todo = [p for p in paths if str(p) not in known]
+    if not todo:
+        return
+    fs = 44100
+    gap = np.zeros(int(0.8 * fs))
+    parts, offs, t = [gap], [], len(gap)
+    for p in todo:
+        tmp = BATCH_DIR / "_in.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ROOT / p), "-ac", "1", "-ar", str(fs), str(tmp)], check=True)
+        x, _ = sf.read(tmp)
+        x = x / max(1e-6, float(np.abs(x).max())) * 0.8
+        offs.append((p, t, t + len(x)))
+        parts += [x, gap]
+        t += len(x) + len(gap)
+    n = len(known)
+    src, out = BATCH_DIR / f"batch{n}_in.wav", BATCH_DIR / f"batch{n}_sts.mp3"
+    sf.write(src, np.concatenate(parts).astype(np.float32), fs)
+    speech_to_speech(src, out)
+    wav = out.with_suffix(".wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out), "-ac", "1", "-ar", str(fs), str(wav)], check=True)
+    y, _ = sf.read(wav)
+    for p, a0, b0 in offs:
+        seg = BATCH_DIR / (str(p).replace("/", "_").replace("\\", "_") + ".wav")
+        sf.write(seg, y[max(0, a0 - int(0.08 * fs)): b0 + int(0.12 * fs)].astype(np.float32), fs)
+        known[str(p)] = str(seg.relative_to(ROOT))
+    index.write_text(json.dumps(known, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _batch_of(rel) -> Path | None:
+    import json
+    index = BATCH_DIR / "index.json"
+    if not index.exists():
+        return None
+    known = json.loads(index.read_text(encoding="utf-8"))
+    key = str(rel).replace("\\", "/")
+    return ROOT / known[key] if key in known else None
+
+
+def _manifest() -> dict:
+    import json
+    return json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
+
+
 def dubbed(path: Path) -> Path:
     """The voice-B version of a recording under ``elifba/``, made once and cached."""
+    import json
     rel = path.resolve().relative_to(ROOT)
     out = (DUB_DIR / rel).with_suffix(".wav")
-    if out.exists():
+    man = _manifest()
+    if out.exists() and str(rel) in man:
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
     sts = out.with_suffix(".sts.mp3")
     if not sts.exists():
         speech_to_speech(path, sts)
-    childify(sts, out)
+    sources = []
+    batch = _batch_of(rel)
+    if batch is not None and batch.exists():
+        sources.append(("batch", batch))
+    sources.append(("single", sts))
+    heard_orig = hear(path)
+    target = syllable(heard_orig)
+    chosen = None
+    for name, src in sources:
+        clean = out.with_suffix(f".{name}.clean.wav")
+        trim(src, clean)
+        for f0, fm in VARIANTS:
+            childify(clean, out, target_f0=f0, formant=fm)
+            heard = hear(out)
+            if syllable(heard) == target or len(norm(heard_orig)) > 3:
+                chosen = {"source": name, "f0": f0, "formant": fm, "heard": heard, "match": syllable(heard) == target}
+                break
+        if chosen:
+            break
+    if chosen is None:                                  # none kept the syllable: the mildest batch version, flagged
+        name, src = sources[0]
+        clean = out.with_suffix(f".{name}.clean.wav")
+        f0, fm = VARIANTS[-1]
+        childify(clean, out, target_f0=f0, formant=fm)
+        chosen = {"source": name, "f0": f0, "formant": fm, "heard": hear(out), "match": False}
+    chosen["original_heard"] = heard_orig
+    man[str(rel)] = chosen
+    MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 
 def dub_timeline(timeline: dict) -> dict:
     """Point every clip of a timeline, the besmele included, at its voice-B version."""
+    batch_sts(sorted({a["path"] for a in timeline["audio"] if a["kind"] == "voice"}))
     for item in timeline["audio"]:
         item["path"] = str(dubbed(ROOT / item["path"]).relative_to(ROOT)).replace("\\", "/")
     return timeline
@@ -117,5 +249,6 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     tl = episode(sys.argv[1] if len(sys.argv) > 1 else "karisik_hareke")
     paths = sorted({a["path"] for a in tl["audio"]})
+    batch_sts([p for p in paths if "quran" not in p])
     for i, p in enumerate(paths):
         print(f"{i + 1}/{len(paths)}", p, "->", dubbed(ROOT / p).relative_to(ROOT), flush=True)

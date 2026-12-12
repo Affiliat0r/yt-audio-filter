@@ -43,6 +43,11 @@ AUDIO = ROOT / "audio"
 BESMELE = AUDIO / "quran" / "besmele_osmansahin.mp3"
 
 APPEAR = 1.3        # the camera glides to the next tulip, it blooms, the letter rises
+#: The paper style: a fresh sheet slides in (0.7 s), the brush paints the letter and
+#: its hareke and goes back to rest (2.3 s), then 0.2 s of stillness. Only then does
+#: the silence for the child to answer (GUESS) start: the letter must be finished first.
+APPEAR_PAPER = 3.2
+PAINT_START, PAINT_END = 0.75, 2.75     # within APPEAR_PAPER: when the brush paints
 PAUSE = 2.2         # silence after each hearing: time to say it back (the last one ends
                     # with the letter flying up into the bunting)
 HEARINGS = 2        # how many times each name is said
@@ -434,12 +439,14 @@ def triple_segment(s: Script, item: Dict, number: int) -> None:
     s.close_scene(scene)
 
 
-def letter_segment(s: Script, item: Dict, number: int, marked: bool) -> None:
+def letter_segment(s: Script, item: Dict, number: int, marked: bool, paper: bool = False) -> None:
     letter = item["letter"]
     scene = s.open_scene("letter", text=item["text"], color=INK if marked else color_of(letter),
                          rim=color_of(letter), mark=item.get("mark", MARK_COLOR) if marked else None,
                          heavy=letter in HEAVY, number=number)
-    s.wait(APPEAR)
+    if paper:
+        scene["paint"] = [round(s.t + PAINT_START, 3), round(s.t + PAINT_END, 3)]
+    s.wait(APPEAR_PAPER if paper else APPEAR)
     if item.get("quiz"):
         s.wait(GUESS)                  # the child names it first
         s.play(item["sound"], target="letter")
@@ -461,8 +468,9 @@ def _thumb_word(items: List[Dict]) -> Optional[Dict]:
     return {"word": pick["text"], "syllables": [x["text"] for x in pick["syllables"]], "mark": pick.get("mark")}
 
 
-def episode(lesson: str = "harfler") -> Dict:
+def episode(lesson: str = "harfler", style: str = "garden") -> Dict:
     number, make, subtitle, marked = LESSONS[lesson]
+    paper = style == "paper"
     items = make()
     if items and "syllables" in items[0]:
         # as many words as fit: besmele (~8.6 s), title (3.4 s) and outro (6.5 s) take the rest
@@ -495,7 +503,7 @@ def episode(lesson: str = "harfler") -> Dict:
         elif "forms" in item:
             triple_segment(s, item, i)
         else:
-            letter_segment(s, item, i, marked)
+            letter_segment(s, item, i, marked, paper)
 
     # the closing five seconds stay inside the last chapter: YouTube wants 10 s or more each
     scene = s.open_scene("outro", texts=[it["text"] for it in items],
@@ -517,7 +525,7 @@ def episode(lesson: str = "harfler") -> Dict:
         ex = items[1] if len(items) > 1 else items[0]          # ب, ز or ق: a clear, dotted letter
         scene["example"] = {"letter": ex["letter"], "words": [w["text"] for w in ex["words"]],
                             "rim": color_of(ex["letter"]), "color": INK}
-    return {"lesson": lesson, "number": number, "subtitle": subtitle, "thumb_heading": thumb_heading,
+    return {"lesson": lesson, "number": number, "subtitle": subtitle, "thumb_heading": thumb_heading, "style": style,
             "max_seconds": LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS),
             "items": [it["text"] for it in items],
             "duration": round(s.t, 3), "scenes": s.scenes, "audio": s.audio, "beats": s.beats,

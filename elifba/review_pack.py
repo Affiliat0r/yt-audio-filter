@@ -62,9 +62,8 @@ def main() -> None:
     out = OUT_DIR / "review" / f"iter{args.iter:02d}"
     out.mkdir(parents=True, exist_ok=True)
 
-    tl = episode(args.lesson)
+    tl = episode(args.lesson, style="paper")
     original = json.loads(json.dumps(tl["audio"]))
-    tl["style"] = "paper"
     dub_timeline(tl)
     letters = [s for s in tl["scenes"] if s["type"] == "letter"]
     (out / "notes.md").write_text(NOTES.format(subtitle=tl["subtitle"], number=tl["number"], duration=tl["duration"],
@@ -80,18 +79,20 @@ def main() -> None:
     picks = [letters[0], letters[1], letters[len(letters) // 2]]
     for k, s in enumerate(picks):
         said = next((a["t"] for a in tl["audio"] if s["start"] <= a["t"] < s["end"]), s["end"])
-        for f in (0.2, 0.45, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0):
+        for f in (0.2, 0.5, 0.8, 1.1, 1.4, 1.7, 2.0, 2.3, 2.6, 2.9, 3.2):
             t = s["start"] + f
             shots.append((f"paint_{k}_{f:.2f}s", t))
+        shots.append((f"paint_{k}_silence", s["start"] + 4.6))
         shots.append((f"paint_{k}_said", said + 0.3))
         shots.append((f"paint_{k}_end", s["end"] - 0.2))
         for j in range(12):
-            shots.append((f"strip_{k}_{j:02d}", s["start"] + 1.6 + j * 0.1))
+            shots.append((f"strip_{k}_{j:02d}", s["start"] + 0.9 + j * 0.1))
     sheet_ts = [i * tl["duration"] / 24 for i in range(24)]
     shots += [(f"sheet_{i:02d}", t) for i, t in enumerate(sheet_ts)]
 
     pw, browser, page = open_page(tl)
     imgs = {}
+    times = page.evaluate("window.__brushTimes()")
     try:
         for name, t in shots:
             page.evaluate(f"seek({t})")
@@ -104,7 +105,9 @@ def main() -> None:
 
     for name, (im, t) in imgs.items():
         if name.startswith(("besmele", "title", "outro", "paint")):
-            label(im.copy(), f"{name}  t={t:.2f}s").save(out / f"{name}.jpg", quality=90)
+            k = name.split("_")[1] if name.startswith("paint") else None
+            text = f"  [{picks[int(k)]['text']}]" if k is not None and k.isdigit() else ""
+            label(im.copy(), f"{name}{text}  t={t:.2f}s").save(out / f"{name}.jpg", quality=90)
     for k, s in enumerate(picks):
         im, _ = imgs[f"paint_{k}_end"]
         im.crop((460, 120, 1460, 980)).save(out / f"close_{k}.jpg", quality=95)
@@ -130,14 +133,19 @@ def main() -> None:
         segs, _ = model.transcribe(str(path), language="ar", beam_size=5)
         return " ".join(s.text.strip() for s in segs)
 
-    rows = ["# Audio report (voice B)", "", "| t (s) | scene | should say | voice B: Whisper hears | Diyanet original: Whisper hears | clip s | said after scene start |",
-            "|---|---|---|---|---|---|---|"]
+    rows = ["# Audio report (voice B)", "",
+            "Measured from the engine's own brush timeline: `painted` is when the last stroke ends, `rest` when the brush is back.", "",
+            "| t (s) | scene | should say | voice B: Whisper hears | Diyanet original: Whisper hears | clip s | voice after last stroke (s) | brush at rest before voice (s) |",
+            "|---|---|---|---|---|---|---|---|"]
     for a, o in zip(tl["audio"], original):
         sc = next((s for s in tl["scenes"] if s["start"] <= a["t"] < s.get("end", 1e9) and s["type"] in ("letter", "besmele")), None)
         text = sc.get("text", "بسم الله الرحمن الرحيم") if sc else "?"
+        bt = next((b for b in times if sc and abs(b["start"] - sc["start"]) < 1e-3), None)
+        gap = f"{a['t'] - bt['lastStroke']:.2f}" if bt and bt["lastStroke"] and sc["type"] == "letter" else "-"
+        rest = f"{a['t'] - bt['rest']:.2f}" if bt and sc["type"] == "letter" else "-"
         rows.append(f"| {a['t']:.2f} | {sc['type'] if sc else '-'} | {text} | {hear(ROOT / a['path'])} | {hear(ROOT / o['path'])} | "
-                    f"{a['dur']:.2f} | {a['t'] - sc['start']:.2f} |" if sc else "")
-    rows += ["", "Painting runs from about 1.0 s after a letter's scene starts and ends before the voice (in this quiz lesson the voice comes after a ~3 s silence)."]
+                    f"{a['dur']:.2f} | {gap} | {rest} |" if sc else "")
+    rows += ["", "The besmele is painted while it is recited (it is not a quiz)."]
     (out / "audio.md").write_text("\n".join(rows), encoding="utf-8")
     print(out)
 
