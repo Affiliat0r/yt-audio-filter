@@ -214,6 +214,20 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - **YouTube's daily upload limit** (`400 … exceeded the number of videos they may
   upload`) is per channel and resets within a day; retrying sooner does not help.
 - Thumbnails are rate-limited per channel (~10 back to back earns a 429); pace them.
+- **`set_thumbnail` straight after the upload can fail while YouTube is still
+  processing the file** (it returns False, non-strict). Retry once processing is
+  done, then read it back; don't report a thumbnail that didn't take.
+- **The thumbnail must look like the video.** `render.py --thumbnail` draws the
+  garden style whatever `--style` says; for the paper style, use a frame of the
+  title sheet (ffmpeg `-ss` on the master, scaled to 1280×720).
+- **`videos().update(part="status")` replaces the whole status.** Leave out
+  `embeddable`, `publicStatsViewable` or `license` and they reset to false (it
+  happened to `N7cRWyYhb6w`). Copy them from a sibling video. An update that
+  also carries `containsSyntheticMedia` was silently not applied (2026-12-13),
+  so the "altered or synthetic content" label is set in Studio, not by the API.
+  Always read the status back after an update.
+- **Voice B is AI-converted:** say so in the description ("yapay zekâ ile çocuk
+  sesine dönüştürülmüştür") next to the Diyanet credit.
 - **Uploads run on the owner's PC.** The YouTube credentials live only there
   (`~/.yt-audio-filter/`); a cloud session has none, and can reach the PC only
   if the owner shares a folder through Remote Control. From the cloud, prepare
