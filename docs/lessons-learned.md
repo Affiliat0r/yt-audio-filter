@@ -319,8 +319,8 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
     stroke speed) and it comes round a bend late. A geometric trail (pointing
     straight back from the velocity) read as stiff. Some single hairs are lighter
     so the trailing fibres show against paint of their own colour.
-  - Still open, for the owner: no hand holds the brush (a hand is a figure; ask
-    before adding one).
+  - **No hand** holds the brush (owner, 2026-12-13, asked and answered): the brush
+    moves on its own. Don't add a hand, arm or any figure to this style.
 - A render whose output file is open in a video player cannot be replaced on
   Windows (`PermissionError` on `partial.replace`): the finished render stays as
   `.partial.mp4`. Close the player first, or render to a new name. Diyanet refuses the sandboxed
