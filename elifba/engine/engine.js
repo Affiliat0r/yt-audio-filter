@@ -1690,7 +1690,42 @@
   }
   /** At time t: each stroke's painted fraction, when each part was painted (for the wet
    *  shine), and the brush's pose for the 3D layer. */
-  function brushAt(sc, t) {
+  // ---- the hair is flexible (owner, 2026-12-13: "the brush must trail along, flexibly").
+  // Its tip is a damped spring on the ferrule, simulated once per scene at 240 Hz (so
+  // every frame stays a pure function of time). In the air the hair lags when the hand
+  // accelerates and swings through when it stops; on the paper friction pulls it behind
+  // the motion, and it comes round a bend late, the way wet hair is dragged.
+  const FLEX = { dt: 1 / 240, w: 2 * Math.PI * 4.2, zeta: 0.3, inertia: 1.4, wc: 2 * Math.PI * 2.4, lag: 0.17, max: 90 };
+  function flexOf(sc) {
+    if (sc._flex) return sc._flex;
+    const plan = brushPlan(sc), t0 = sc.start, t1 = Math.max(plan.end, sc.start) + 1.2;
+    const n = Math.ceil((t1 - t0) / FLEX.dt) + 1, hx = new Float32Array(n), hy = new Float32Array(n);
+    let x = 0, y = 0, vx = 0, vy = 0, px = null, py = null, ux = 0, uy = 0, ax = 0, ay = 0;
+    for (let i = 0; i < n; i++) {
+      const t = t0 + i * FLEX.dt, pose = brushAt(sc, t, true).pose, tip = pose.tip;
+      const nux = px === null ? 0 : (tip.x - px) / FLEX.dt, nuy = py === null ? 0 : (tip.y - py) / FLEX.dt;
+      const k = 1 - Math.exp(-FLEX.dt / 0.03);                       // the hand's acceleration, smoothed
+      ax += k * ((nux - ux) / FLEX.dt - ax); ay += k * ((nuy - uy) / FLEX.dt - ay);
+      ux = nux; uy = nuy; px = tip.x; py = tip.y;
+      const c = sstep(0.03, 0.2, pose.press) * (tip.z < pose.floor + 3 ? 1 : 0);   // how much it is held by the paper
+      let tx = -ux * FLEX.lag, ty = -uy * FLEX.lag;                   // on paper: trail behind the motion
+      const tl = Math.hypot(tx, ty); if (tl > FLEX.max) { tx *= FLEX.max / tl; ty *= FLEX.max / tl; }
+      const W = FLEX.w, Wc = FLEX.wc;
+      const fx = (1 - c) * (-W * W * x - 2 * FLEX.zeta * W * vx - FLEX.inertia * ax) + c * (Wc * Wc * (tx - x) - 2 * Wc * vx);
+      const fy = (1 - c) * (-W * W * y - 2 * FLEX.zeta * W * vy - FLEX.inertia * ay) + c * (Wc * Wc * (ty - y) - 2 * Wc * vy);
+      vx += fx * FLEX.dt; vy += fy * FLEX.dt; x += vx * FLEX.dt; y += vy * FLEX.dt;
+      const l = Math.hypot(x, y); if (l > FLEX.max) { x *= FLEX.max / l; y *= FLEX.max / l; }
+      hx[i] = x; hy[i] = y;
+    }
+    return (sc._flex = { t0, hx, hy, n });
+  }
+  function flexAt(sc, t) {
+    const f = flexOf(sc), u = (t - f.t0) / FLEX.dt;
+    if (u <= 0) return { x: 0, y: 0 };
+    const i = Math.min(f.n - 2, Math.floor(u)), k = Math.min(1, u - i);
+    return { x: lerp(f.hx[i], f.hx[i + 1], k), y: lerp(f.hy[i], f.hy[i + 1], k) };
+  }
+  function brushAt(sc, t, raw = false) {
     const plan = brushPlan(sc), { ev } = plan, pieces = piecesOf(sc);
     if (PREPAINTED.has(sc.type))
       return { fr: pieces.map((pc) => pc.plan.map(() => 1)), wet: null, pose: restPose(plan.startColor, plan.startColor ? 0.7 : 0) };
@@ -1726,6 +1761,14 @@
     if (pose.axis.z > 0.2) {                                    // not when it lies on the desk
       const el = Math.asin(clamp(pose.axis.z, -1, 1)) + sw.el, az = Math.atan2(pose.axis.y, pose.axis.x) + sw.az;
       pose.axis = axisOf(el, az);
+    }
+    if (!raw) {                                                  // where the flexible hair actually is
+      const h = flexAt(sc, t), L = Math.hypot(h.x, h.y);
+      pose.bend = h;
+      if (pose.press > 0.02 && !pose.splay) {
+        if (L > 0.5) pose.drag = { x: h.x / L, y: h.y / L };
+        pose.trail = clamp(L / 26);
+      }
     }
     return { fr, wet, pose };
   }

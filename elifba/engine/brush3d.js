@@ -170,18 +170,23 @@
     const line = [];
     let F;
     if (p < 0.01) {
+      // in the air: the hair hangs from the ferrule and its tip swings by ``bend``
       F = T0.clone().addScaledVector(a, DIM.LB);
-      for (let i = 0; i <= 90; i++) line.push(F.clone().lerp(T0, i / 90));
+      const tipB = T0.clone().add(st.bend || V(0, 0, 0)), P1 = F.clone().addScaledVector(a, -DIM.LB * 0.55);
+      for (let i = 0; i <= 90; i++) {
+        const k = i / 90, m = 1 - k;
+        line.push(V(0, 0, 0).addScaledVector(F, m * m).addScaledVector(P1, 2 * m * k).addScaledVector(tipB, k * k));
+      }
     } else {
       F = T0.clone().addScaledVector(a, DIM.LB * (1 - 0.4 * p));
       const P1 = F.clone().addScaledVector(a, -DIM.LB * 0.36);
-      const P2 = T0.clone().addScaledVector(d, -DIM.LB * 0.24 * p * tr); P2.z = T0.z + 3;
+      const P2 = T0.clone().addScaledVector(d, -DIM.LB * 0.3 * p * tr); P2.z = T0.z + 3;
       for (let i = 0; i <= 70; i++) {
         const k = i / 70, m = 1 - k;
         line.push(V(0, 0, 0).addScaledVector(F, m * m * m).addScaledVector(P1, 3 * m * m * k)
           .addScaledVector(P2, 3 * m * k * k).addScaledVector(T0, k * k * k));
       }
-      const flat = DIM.LB * 0.36 * p * (0.25 + 0.75 * tr);
+      const flat = DIM.LB * 0.45 * p * (0.2 + 0.8 * tr);
       for (let i = 1; i <= 30; i++) line.push(T0.clone().addScaledVector(d, (flat * i) / 30));
     }
     // resample by arc length, and find where the contact point falls
@@ -253,7 +258,7 @@
   function makeHairs() {
     let seed = 11; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const spec = Array.from({ length: HAIRS }, () => ({ th: r() * Math.PI * 2, rho: 0.96 + 0.1 * r(), ext: r() < 0.2 ? 1 + 3 * r() : r() * 1.2,
-      fan: (r() - 0.5) * 2, tone: 0.75 + 0.5 * r(), stop: r() < 0.15 ? 0.55 + 0.4 * r() : 1 }));
+      fan: (r() - 0.5) * 2, tone: r() < 0.3 ? 1.5 + 0.6 * r() : 0.7 + 0.5 * r(), /* wet hair: some catch the light */ stop: r() < 0.15 ? 0.55 + 0.4 * r() : 1 }));
     const nPer = NS - HFROM;
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.BufferAttribute(new Float32Array(HAIRS * (nPer - 1) * 2 * 3), 3));
@@ -465,7 +470,8 @@
   function render(s, bgChanged) {
     if (bgChanged) bgTex.needsUpdate = true;
     const tip = W3(s.tip), axis = W3(s.axis), drag = W3({ x: s.drag.x, y: s.drag.y, z: 0 });
-    const F = layTuft(tuft, { tip, axis, drag, press: s.press, halfW: s.halfW, floor: s.floor, paint: s.paint, load: s.load, wet: s.wet, splay: s.splay, trail: s.trail });
+    const bend = s.bend ? W3({ x: s.bend.x, y: s.bend.y, z: 0 }) : null;
+    const F = layTuft(tuft, { tip, axis, drag, press: s.press, halfW: s.halfW, floor: s.floor, paint: s.paint, load: s.load, wet: s.wet, splay: s.splay, trail: s.trail, bend });
     placeRig(rig, F, axis);
     inkRings.forEach((rings, i) => rings.forEach((m, j) => {
       const on = s.dip && s.dip.i === i && s.dip.k > 0.2;

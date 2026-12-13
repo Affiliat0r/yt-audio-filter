@@ -311,6 +311,14 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   - Realism costs time: ders 3b holds 16 letters in 4:58 (was 17), harakat as even
     as the shuffle allows. Rerun `python -m elifba.paint_times` after any change to
     the brush; it records the time to the last stroke too.
+  - Owner, same day: **"the brush must also trail along, flexibly".** The hair tip
+    is a damped spring on the ferrule (`FLEX` in engine.js, 4.2 Hz, ζ 0.3),
+    simulated once per scene at 240 Hz so frames stay pure functions of time: in the
+    air it lags when the hand accelerates and swings through when it stops (20-40
+    px); on the paper friction pulls it behind the motion (lag 0.17 s, ~35 px at
+    stroke speed) and it comes round a bend late. A geometric trail (pointing
+    straight back from the velocity) read as stiff. Some single hairs are lighter
+    so the trailing fibres show against paint of their own colour.
   - Still open, for the owner: no hand holds the brush (a hand is a figure; ask
     before adding one).
 - A render whose output file is open in a video player cannot be replaced on
