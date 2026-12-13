@@ -58,11 +58,23 @@ PAINT_TIMES: Dict[str, float] = (json.loads(PAINT_TIMES_FILE.read_text(encoding=
                                  if PAINT_TIMES_FILE.exists() else {})
 SHEET_IN = 0.6                          # the fresh sheet slides in before the brush starts
 SETTLE = 0.4                            # the brush back at rest, then the silence
-BESMELE_PAINT = 12.0                    # the besmele is written calmly too, at least this long
+
+
+#: The 3D brush (2026-12-13) leaves its rest as the sheet starts to slide in, so it reaches
+#: the ink while the sheet settles.
+BRUSH_LEAD = 0.15
 
 
 def paint_seconds(text: str) -> float:
-    return PAINT_TIMES.get(text, 8.0)
+    """The brush's whole performance for one letter: rest, ink, strokes, rest."""
+    v = PAINT_TIMES.get(text, 8.0)
+    return v["total"] if isinstance(v, dict) else v
+
+
+def paint_until_last(text: str) -> float:
+    """From the brush leaving its rest to its last stroke: the letter is finished then."""
+    v = PAINT_TIMES.get(text, 8.0)
+    return v["last"] if isinstance(v, dict) else v
 PAUSE = 2.2         # silence after each hearing: time to say it back (the last one ends
                     # with the letter flying up into the bunting)
 HEARINGS = 2        # how many times each name is said
@@ -88,6 +100,10 @@ INK = "#2E3A59"
 HARAKAT_COLORS = {"fetha": "#E4572E", "kesra": "#1C7CB8", "damme": "#2A9D5B"}
 TRIPLE_GAP = 1.3    # after each of the three sounds: time to say it back
 GUESS = 3.0         # ders 1b: the letter waits in silence, for the child to name it first
+#: The paper style (owner, 2026-12-13): the pause is sandwiched between two hearings,
+#: "ta ... pause ... ta", then the next letter. No silence before the first hearing.
+SANDWICH_PAUSE = 3.0
+AFTER_SECOND = 1.0  # after the second hearing, before the next sheet slides in
 WORD_GAP = 0.9      # after each spelled word (they are long already: 3.5-5 s)
 
 
@@ -461,11 +477,16 @@ def letter_segment(s: Script, item: Dict, number: int, marked: bool, paper: bool
                          heavy=letter in HEAVY, number=number)
     if paper:
         natural = paint_seconds(item["text"])
-        scene["paint"] = [round(s.t + SHEET_IN, 3), round(s.t + SHEET_IN + natural, 3)]
-        s.wait(SHEET_IN + natural + SETTLE)
+        scene["paint"] = [round(s.t + BRUSH_LEAD, 3), round(s.t + BRUSH_LEAD + natural, 3)]
+        s.wait(BRUSH_LEAD + paint_until_last(item["text"]) + SETTLE)     # finished: it is said
     else:
         s.wait(APPEAR)
-    if item.get("quiz"):
+    if paper:                          # ta ... pause ... ta, then the next letter
+        s.play(item["sound"], target="letter")
+        s.wait(SANDWICH_PAUSE)
+        s.play(item["sound"], target="letter")
+        s.wait(AFTER_SECOND)
+    elif item.get("quiz"):
         s.wait(GUESS)                  # the child names it first
         s.play(item["sound"], target="letter")
         s.wait(PAUSE)
@@ -487,8 +508,9 @@ def _thumb_word(items: List[Dict]) -> Optional[Dict]:
 
 
 def paper_letter_length(item: Dict) -> float:
-    """How long a quiz letter takes in the paper style: painted, silence, said, pause."""
-    return SHEET_IN + paint_seconds(item["text"]) + SETTLE + GUESS + duration(item["sound"]) + PAUSE
+    """How long a letter takes in the paper style: painted, said, pause, said again."""
+    return (BRUSH_LEAD + paint_until_last(item["text"]) + SETTLE + 2 * duration(item["sound"])
+            + SANDWICH_PAUSE + AFTER_SECOND)
 
 
 def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) -> Dict:
@@ -497,7 +519,8 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
     items = make()
     if paper and fit and items and items[0].get("quiz"):
         # slow writing takes time: as many letters as fit in the lesson's limit
-        budget = LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS) - (0.6 + BESMELE_PAINT + 1.0) - 3.4 - 6.5 - 1.0
+        # the besmele, title and "Aferin!" sheets arrive painted (engine: PREPAINTED)
+        budget = LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS) - (0.6 + duration(BESMELE) + 1.0) - 3.4 - 6.5 - 1.0
         # keep the harakat balanced and no alphabet neighbours side by side
         kept, used, pool = [], 0.0, list(items)
         while pool:
@@ -528,8 +551,6 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
     said = s.t
     s.play(BESMELE, target="besmele", kind="quran")
     s.wait(1.0)
-    if paper:                                     # long enough for the brush to write it calmly
-        s.wait(max(0.0, said + BESMELE_PAINT + 0.4 - s.t))
     s.close_scene(scene)
 
     scene = s.open_scene("title", subtitle=subtitle)

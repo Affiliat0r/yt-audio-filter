@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import List
+from typing import Optional, List
 
 import numpy as np
 
@@ -113,17 +113,19 @@ def stills(timeline: dict, times: List[float], out_dir: Path) -> List[Path]:
     return paths
 
 
-def film(timeline: dict, out: Path) -> None:
+def film(timeline: dict, out: Path, start: float = 0.0, end: Optional[float] = None) -> None:
+    """Render the lesson, or the slice [start, end] of it (a preview: same frames, same audio)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     wav = out.with_suffix(".wav")
     mix(timeline, wav)
 
-    n_frames = int(np.ceil(timeline["duration"] * FPS))
+    end = timeline["duration"] if end is None else min(end, timeline["duration"])
+    first, n_frames = int(round(start * FPS)), int(np.ceil((end - start) * FPS))
     partial = out.with_name(out.stem + ".partial.mp4")
     enc = subprocess.Popen(
         ["ffmpeg", "-v", "error", "-y",
          "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
-         "-i", str(wav),
+         "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(wav),
          "-map", "0:v", "-map", "1:a",
          "-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "17", "-b:v", "0",
          "-pix_fmt", "yuv420p", "-profile:v", "high",
@@ -135,7 +137,7 @@ def film(timeline: dict, out: Path) -> None:
     t0 = time.time()
     try:
         for i in range(n_frames):
-            page.evaluate(f"seek({i / FPS})")
+            page.evaluate(f"seek({(first + i) / FPS})")
             enc.stdin.write(page.screenshot(type="jpeg", quality=96))
             if i % (FPS * 20) == 0:
                 el = time.time() - t0
@@ -177,6 +179,7 @@ def main() -> None:
     ap.add_argument("--stills", help="comma-separated times; write PNGs instead of a video")
     ap.add_argument("--style", choices=["garden", "paper"], default="garden",
                     help="paper: each letter painted large on a sheet of paper, no garden")
+    ap.add_argument("--range", help="START,END in seconds: render only that slice, as a preview")
     ap.add_argument("--voice", choices=["diyanet", "b"], default="diyanet",
                     help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays")
     args = ap.parse_args()
@@ -198,6 +201,12 @@ def main() -> None:
         times = [float(x) for x in args.stills.split(",")]
         for p in stills(tl, times, OUT_DIR / f"{name}_stills"):
             print(p)
+        return
+    if args.range:
+        a, b = (float(x) for x in args.range.split(","))
+        out = OUT_DIR / f"{name}_preview_{a:g}-{b:g}s.mp4"
+        film(tl, out, a, b)
+        print("Rendered:", out)
         return
     out = OUT_DIR / f"{name}.mp4"
     film(tl, out)

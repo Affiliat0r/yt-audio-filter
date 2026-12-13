@@ -5,7 +5,8 @@ slow, measured pace, and save it to ``elifba/data/paint_times.json``.
 
 The storyboard gives every letter exactly this time (``storyboard.paint_seconds``),
 so rerun this whenever the brush's speed, the letters' size or the props change.
-The time runs from the brush leaving its rest to its return, dips and rinses included.
+The time runs from the brush leaving its rest to its return, dips and rinses included,
+with the time to its last stroke beside it.
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ def main() -> None:
     known = json.loads(PAINT_TIMES_FILE.read_text(encoding="utf-8")) if PAINT_TIMES_FILE.exists() else {}
     for t in times:
         if t["type"] == "letter":
-            known[t["text"]] = round(t["natural"], 2)
+            # the whole performance, and the part up to the last stroke (the first hearing
+            # may start then: the brush goes home while the letter is said)
+            known[t["text"]] = {"total": round(t["natural"], 2), "last": round(t["lastNatural"], 2)}
     PAINT_TIMES_FILE.write_text(json.dumps(known, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
     print(f"{sum(t['type'] == 'letter' for t in times)} letters -> {PAINT_TIMES_FILE}")
 

@@ -603,6 +603,14 @@ from the fetha glyph, and a font that kept parts drew fethas in kesra blue.
 Diyanet has only six words of short harakat with a kesra or damme, so ders 5
 opens with syllable rows; فَفَزِعَ ("was terrified") is left out.
 
+**The paper style is in trial** (`render.py --style paper --voice b`, ders 3b): a
+watercolour sheet on an artist's desk, each letter painted by a 3D brush
+(`engine/brush3d.js` over the 2D paint; three.js r159 vendored), then said, a 3 s
+pause, said again. Only letters are painted on screen, never in fast-forward; the
+besmele, title and "Aferin!" sheets arrive painted. `--range A,B` renders a preview
+slice. Rerun `python -m elifba.paint_times karisik_hareke` after changing the brush.
+See `docs/lessons-learned.md` Part II.
+
 **Sound numbering is positional** (`btn_1..N` by tile order, with quirks such as
 the fetha lesson's thick rows skipping a number). `curriculum.py` ports the
 site's helpers one for one; `tests/test_elifba.py` pins them.

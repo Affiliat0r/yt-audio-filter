@@ -1438,10 +1438,18 @@
   const PAPER = TL.style === "paper";
   const SHEET = { cx: W / 2 - 60, cy: H / 2 + 6, w: 1080, h: 880 };
   const CUP = { x: 1715, y: 150 };
-  const REST = { x: 1868, y: 1045, ang: -Math.PI / 2 };   // upright at the right edge, clear of the sheet
-  const BRUSH = 1.7;                                       // the brush in proportion to the large letter
+  // The brush is a 3D object (brush3d.js, owner 2026-12-13: "ten times more realistic").
+  // Here it is posed: where the hair touches, how the handle leans, how hard it presses.
+  const B3 = window.Brush3D, DIM3 = B3 ? B3.DIM : null;
+  const REST = { x: 1480, y: 1036, z: 28, el: 0, az: -0.06 };   // lying on the desk below the sheet
+  const SPARE = { x: 150, y: 760, az: -1.35 };                  // a second brush lying at the left
+  const EL = 0.93, AZ = -0.75;           // while painting: ~53° above the paper, the handle to the upper right
+  const HOVER = 28;                      // the tip's height just before it touches down
+  const TOUCH = 0.18, LIFT = 0.18;       // s: the hair settling onto the paper, and leaving it
+  const DIP = 0.85, RINSE = 1.15;        // s: into the ink and wiped on the rim; stirred in the water and tapped
+  const SHUTTER = 1 / 60;                // a 180° shutter at 30 fps: the brush blurs when it moves fast
   // slow and measured, so the child sees how the letter is formed (owner, 2026-12-12)
-  const STROKE_SPEED = 260;                                // px a second along a stroke
+  const STROKE_SPEED = 260;                                // px a second along a stroke (on average)
   const DAB_SECONDS = 0.45;                                // a dot pressed and lifted
   // bottles of ink, one per colour the brush paints with, in a column beside the sheet
   const INKS = ["#232A55", "#D4441C", "#1E6FC4", "#1E8A4C", "#5B3A1E", "#D9601F", "#6B4FB8", "#C9401A"]
@@ -1452,9 +1460,9 @@
   const panOf = (hex) => { const [r0, g0, b0] = rgbOf(hex);           // the mouth of that colour's bottle
     const pn = INKS.reduce((a, b) => { const [r, g, bb] = rgbOf(b[0]); const d = (r - r0) ** 2 + (g - g0) ** 2 + (bb - b0) ** 2;
       return d < a[0] ? [d, b] : a; }, [1e9, INKS[0]])[1];
-    return { x: pn[1], y: pn[2], col: pn[0] }; };
+    return { x: pn[1], y: pn[2], col: pn[0], i: INKS.indexOf(pn) }; };
 
-  let deskC = null, sheetC = null, propsC = null, paperSheet = null;
+  let deskC = null, sheetC = null, paperSheet = null;
   function desk() {
     if (deskC) return deskC;
     const c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -1519,56 +1527,6 @@
     g.restore();
     return (sheetC = c);
   }
-  function props() {
-    if (propsC) return propsC;
-    const c = document.createElement("canvas"); c.width = W; c.height = H;
-    const g = c.getContext("2d");
-    // inkwells seen from above: a round, thick glass pot, the ink dark through the glass,
-    // a raised rim around the open mouth where the brush goes in
-    for (const [col, x, y] of INKS) {
-      g.save(); g.translate(x, y);
-      g.shadowColor = "rgba(40,20,5,0.5)"; g.shadowBlur = 18; g.shadowOffsetY = 8; g.shadowOffsetX = 5;
-      const body = g.createRadialGradient(-12, -12, 6, 0, 0, 44);
-      body.addColorStop(0, css(mix(shade(col, -0.1), [230, 240, 245], 0.35)));
-      body.addColorStop(0.7, css(shade(col, -0.35)));
-      body.addColorStop(1, css(shade(col, -0.6)));
-      g.fillStyle = body; g.beginPath(); g.arc(0, 0, 43, 0, 7); g.fill();
-      g.shadowColor = "transparent";
-      g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 41, 3.5, 5.0); g.stroke();
-      const rim = g.createRadialGradient(-4, -4, 10, 0, 0, 26);
-      rim.addColorStop(0, "rgba(240,246,250,0.95)"); rim.addColorStop(1, "rgba(160,175,185,0.95)");
-      g.fillStyle = rim; g.beginPath(); g.arc(0, 0, 25, 0, 7); g.fill();                              // the glass rim of the mouth
-      g.fillStyle = col; g.beginPath(); g.arc(0, 0, 18, 0, 7); g.fill();                              // the ink
-      g.fillStyle = "rgba(255,255,255,0.55)"; g.beginPath(); g.ellipse(-6, -7, 6, 3, -0.6, 0, 7); g.fill();
-      g.restore();
-    }
-    // a glass of water above the bottles, for rinsing between colours
-    g.save(); g.shadowColor = "rgba(40,20,5,0.35)"; g.shadowBlur = 20; g.shadowOffsetY = 8;
-    g.fillStyle = "rgba(225,240,245,0.85)"; g.beginPath(); g.arc(CUP.x, CUP.y, 108, 0, 7); g.fill(); g.restore();
-    const wg = g.createRadialGradient(CUP.x - 20, CUP.y - 20, 10, CUP.x, CUP.y, 96);
-    wg.addColorStop(0, "rgba(175,200,215,0.9)"); wg.addColorStop(1, "rgba(130,150,180,0.9)");
-    g.fillStyle = wg; g.beginPath(); g.arc(CUP.x, CUP.y, 92, 0, 7); g.fill();
-    g.strokeStyle = "rgba(255,255,255,0.8)"; g.lineWidth = 5; g.beginPath(); g.arc(CUP.x, CUP.y, 100, 3.6, 4.6); g.stroke();
-    // a second brush and a pencil, resting at the left edge, pointing away from the paper
-    drawBrushOn(g, 150, 760, -1.35, "#7E3FA0", 0.85 * BRUSH);
-    return (propsC = c);
-  }
-  /** A round watercolour brush, its tip at (x, y), the handle along angle ``ang``. */
-  function drawBrushOn(g, x, y, ang, paint, s = 1, lift = 0) {
-    g.save(); g.translate(x, y); g.rotate(ang); g.scale(s, s);
-    g.shadowColor = "rgba(40,20,5,0.35)"; g.shadowBlur = 12 + lift * 22; g.shadowOffsetX = 6 + lift * 24; g.shadowOffsetY = 8 + lift * 30;
-    const L = 430;
-    g.fillStyle = "#7A3F1D"; g.beginPath(); g.moveTo(70, -9); g.lineTo(L, -6); g.quadraticCurveTo(L + 12, 0, L, 6); g.lineTo(70, 9); g.closePath(); g.fill();
-    g.shadowColor = "transparent";
-    const hg = g.createLinearGradient(0, -9, 0, 9); hg.addColorStop(0, "rgba(255,220,180,0.35)"); hg.addColorStop(0.5, "rgba(0,0,0,0)"); hg.addColorStop(1, "rgba(0,0,0,0.25)");
-    g.fillStyle = hg; g.fillRect(70, -9, L - 70, 18);
-    const fg = g.createLinearGradient(0, -10, 0, 10); fg.addColorStop(0, "#F2F2F2"); fg.addColorStop(0.5, "#A9A9AE"); fg.addColorStop(1, "#6E6E74");
-    g.fillStyle = fg; g.beginPath(); g.roundRect(28, -10, 46, 20, 4); g.fill();
-    g.fillStyle = "#5B4636"; g.beginPath(); g.moveTo(30, -10); g.quadraticCurveTo(6, -9, 0, 0); g.quadraticCurveTo(6, 9, 30, 10); g.closePath(); g.fill();
-    g.fillStyle = paint; g.beginPath(); g.moveTo(16, -8); g.quadraticCurveTo(4, -6, 0, 0); g.quadraticCurveTo(4, 6, 16, 8); g.closePath(); g.fill();
-    g.restore();
-  }
-
   // what each scene paints: pieces of text, each with its font, colours and place
   const BESMELE_TEXT = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيمِ";
   function piecesOf(sc) {
@@ -1600,30 +1558,112 @@
     return (sc._pieces = out);
   }
   /** The brush's whole performance for one scene: a list of timed events. */
+  const sstep = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const minJerk = (k) => k * k * k * (10 - 15 * k + 6 * k * k);      // how a hand reaches: smooth start and stop
+  /** When the brush reaches each point of a stroke, as fractions of the stroke: a hand slows
+   *  in curves (the two-thirds power law: speed ~ curvature^-1/3), eases in and out at the
+   *  ends, and lifts over a gap rather than jumping. */
+  function strokeTiming(pts) {
+    const n = pts.length, acc = [0];
+    for (let i = 1; i < n; i++) acc.push(acc[i - 1] + (pts[i][3] ? 0 : Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])));
+    const total = acc[n - 1] || 1, tt = [0];
+    for (let i = 1; i < n; i++) {
+      if (pts[i][3]) { tt.push(tt[i - 1] + 18 + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * 0.5); continue; }
+      const i0 = Math.max(0, i - 5), i1 = Math.min(n - 1, i + 5);
+      const a0 = Math.atan2(pts[i][1] - pts[i0][1], pts[i][0] - pts[i0][0]), a1 = Math.atan2(pts[i1][1] - pts[i][1], pts[i1][0] - pts[i][0]);
+      let da = Math.abs(a1 - a0); if (da > Math.PI) da = 2 * Math.PI - da;
+      const kappa = da / Math.max(1, acc[i1] - acc[i0]) + 1 / 260;
+      const v = Math.pow(kappa, -1 / 3) * (0.35 + 0.65 * sstep(0, 34, acc[i]) * sstep(0, 34, total - acc[i]));
+      tt.push(tt[i - 1] + (acc[i] - acc[i - 1]) / v);
+    }
+    const end = tt[n - 1] || 1;
+    return tt.map((x) => x / end);
+  }
+  /** A thinned glyph's stroke is one long run plus little side branches (spurs) where
+   *  the skeleton forks. The brush follows the main run only, in writing order; a spur's
+   *  paint appears when the brush passes its nearest point, since the pressed hair covers
+   *  it there. ``reveal[i]``: the fraction of the stroke's time when point i is painted. */
+  function runOf(st) {
+    if (st._run) return st._run;
+    const pts = st.path, n = pts.length, runs = [];
+    let a = 0;
+    for (let i = 1; i <= n; i++) if (i === n || pts[i][3]) { runs.push([a, i - 1]); a = i; }
+    const lenOf = ([i0, i1]) => { let l = 0; for (let i = i0 + 1; i <= i1; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return l; };
+    const lens = runs.map(lenOf), longest = lens.indexOf(Math.max(...lens));
+    const mi = lens[0] >= 0.5 * lens[longest] ? 0 : longest;
+    const [i0, i1] = runs[mi];
+    const main = pts.slice(i0, i1 + 1).map((q, k) => (k ? [q[0], q[1], q[2], 0] : [q[0], q[1], q[2], 0]));
+    const cum = strokeTiming(main);
+    const reveal = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (i >= i0 && i <= i1) { reveal[i] = cum[i - i0]; continue; }
+      let best = 0, bd = 1e18;
+      for (let j = i0; j <= i1; j++) { const d = (pts[j][0] - pts[i][0]) ** 2 + (pts[j][1] - pts[i][1]) ** 2; if (d < bd) { bd = d; best = j; } }
+      reveal[i] = cum[best - i0];
+    }
+    return (st._run = { main, cum, reveal, len: lens[mi], i0 });
+  }
+  /** Where the brush presses for a dot component: once, or twice when two dots touch at
+   *  this size (ت's pair is one component): right one first, each with its own radius. */
+  function dabsOf(st) {
+    if (st._dabs) return st._dabs;
+    const pts = st.path, n = pts.length, rMax = Math.max(...pts.map((q) => q[2]));
+    const one = (lo, hi, c) => ({ c, rad: Math.max(...pts.slice(lo, hi).map((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) + q[2])) });
+    const twin = st.len > 1.2 * rMax && n >= 8;
+    const out = twin ? [one(0, n >> 1, pts[(n / 4) | 0]), one(n >> 1, n, pts[((3 * n) / 4) | 0])] : [one(0, n, pts[(n / 2) | 0])];
+    if (out.length === 2 && out[1].c[0] > out[0].c[0]) out.reverse();     // right to left
+    return (st._dabs = out);
+  }
+  /** Pressed, not drawn: a dot or a touching pair. A long small part (the inner stroke
+   *  of ك) is written as a stroke. */
+  const isDab = (st) => st.kind === "dot" && st.len <= 4.5 * Math.max(...st.path.map((q) => q[2]));
+  const hoverAt = (x, y, z = HOVER) => ({ x, y, z, el: EL, az: AZ });
+  /** Sheets that arrive already painted while the brush rests: painting them in their
+   *  short scenes would mean a brush in fast-forward (the title ran at 10x), and nothing
+   *  in this style may move faster than a hand. Only letters are painted on screen. */
+  const PREPAINTED = new Set(["besmele", "title", "outro"]);
   function brushPlan(sc) {
     if (sc._brush) return sc._brush;
     const pieces = piecesOf(sc);
+    const i = paperScenes.indexOf(sc), prev = i > 0 ? brushPlan(paperScenes[i - 1]) : null;
+    if (PREPAINTED.has(sc.type)) {
+      const ev = [{ type: "rest", dur: 0, t0: sc.start, t1: sc.start }];
+      return (sc._brush = { ev, end: sc.start, natural: 0, endColor: prev ? prev.endColor : null, startColor: prev ? prev.endColor : null });
+    }
     const ev = [];
-    let pos = { x: REST.x, y: REST.y }, color = null;
-    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-    const travel = (to) => { ev.push({ type: "travel", from: pos, to, dur: Math.min(0.55, Math.max(0.14, dist(pos, to) / 1500)) }); pos = to; };
+    let pose = { ...REST }, color = prev ? prev.endColor : null;
+    const travel = (to) => {
+      const d = Math.hypot(to.x - pose.x, to.y - pose.y) + Math.abs(to.z - pose.z);
+      ev.push({ type: "travel", from: pose, to, dur: 0.18 + 0.1 * Math.log2(1 + d / 50) }); pose = to;   // Fitts: a reach takes log-distance time
+    };
+    let first = true;
     pieces.forEach((pc, pi) => {
       pc.plan.forEach((st, si) => {
         const col = st.kind === "mark" ? pc.mark : pc.body;
-        if (col !== color) {
-          if (color) { travel({ x: CUP.x, y: CUP.y }); ev.push({ type: "rinse", at: { x: CUP.x, y: CUP.y }, dur: 0.28 }); }
-          const pan = panOf(col); travel(pan); ev.push({ type: "dip", at: pan, dur: 0.3, color: col }); color = col;
+        if (col !== color || first) {
+          if (color && col !== color && !first) {          // a new colour within a letter: rinse first
+            const over = hoverAt(CUP.x, CUP.y + 20, DIM3.glass.h + 40), rim = rimOf();
+            travel(over); ev.push({ type: "rinse", color, dur: RINSE });
+            pose = { x: rim.x, y: rim.y, z: DIM3.glass.h + 14, el: 1.0 + (EL - 1.0) * 0.5, az: AZ };   // just over the rim it was tapped on
+          }
+          const pan = panOf(col), over = hoverAt(pan.x, pan.y, DIM3.bottle.top + 40);
+          travel(over); ev.push({ type: "dip", at: pan, color: col, dur: DIP }); pose = over;
+          color = col; first = false;
         }
         const scr = (q) => ({ x: pc.x - pc.sp.ax + q[0], y: pc.y - pc.sp.ay + q[1] });
-        travel(scr(st.path[0]));
-        const dab = st.kind === "dot";               // harakat are always strokes, never round dabs
+        const dab = isDab(st);                       // harakat are always strokes, never round dabs
+        const run = dab ? null : runOf(st), path = dab ? st.path : run.main;
+        const dabs = dab ? dabsOf(st) : null;
+        const a = scr(dab ? dabs[0].c : path[0]);
+        travel(hoverAt(a.x, a.y));
         ev.push({ type: dab ? "dab" : "stroke", piece: pi, stroke: si, color: col,
-                  dur: dab ? DAB_SECONDS : Math.max(0.5, st.len / STROKE_SPEED) });
-        pos = scr(st.path[st.path.length - 1]);
+                  dur: dab ? dabs.length * (TOUCH + LIFT + DAB_SECONDS) : TOUCH + LIFT + Math.max(0.5, run.len / STROKE_SPEED) });
+        const b = scr(dab ? dabs[dabs.length - 1].c : path[path.length - 1]);
+        pose = hoverAt(b.x, b.y);
       });
     });
-    travel({ x: REST.x, y: REST.y });
-    ev.push({ type: "rest", at: { x: REST.x, y: REST.y }, dur: 0 });
+    travel({ ...REST });
+    ev.push({ type: "rest", dur: 0 });
     // fit the performance into the scene's window, speeding it up if it would not fit
     let w0, w1;
     if (sc.type === "letter") { w0 = sc.paint ? sc.paint[0] : sc.start + 0.6; w1 = sc.paint ? sc.paint[1] : sc.start + 8.6; }
@@ -1634,45 +1674,185 @@
     const k = Math.min(1, (w1 - w0) / natural);
     let t = w0;
     for (const e of ev) { e.t0 = t; t += e.dur * k; e.t1 = t; }
-    return (sc._brush = { ev, end: t, natural });
+    return (sc._brush = { ev, end: t, natural, endColor: color, startColor: prev ? prev.endColor : null });
   }
-  /** At time t: each stroke's painted fraction, and where the brush is. */
+  const axisOf = (el, az, lead) => {
+    let x = Math.cos(el) * Math.cos(az), y = Math.cos(el) * Math.sin(az), z = Math.sin(el);
+    if (lead) { x += lead.x; y += lead.y; }
+    const l = Math.hypot(x, y, z); return { x: x / l, y: y / l, z: z / l };
+  };
+  // a living hand is never still: a slow, small sway of the handle
+  const sway = (t) => ({ el: 0.010 * Math.sin(t * 2.3 + 1) + 0.006 * Math.sin(t * 5.9), az: 0.014 * Math.sin(t * 1.7) + 0.007 * Math.sin(t * 4.3 + 2) });
+  const pressFor = (halfW) => clamp((halfW - 0.9 * DIM3.R) / (1.5 * DIM3.R), 0.12, 1);
+  function restPose(paint, load) {
+    return { tip: { x: REST.x, y: REST.y, z: REST.z }, axis: axisOf(REST.el, REST.az), drag: { x: 0, y: 0 }, press: 0,
+             halfW: DIM3.R, floor: -1e9, paint, load, wet: paint ? 1 : 0.3, dip: null, stir: null };
+  }
+  /** At time t: each stroke's painted fraction, when each part was painted (for the wet
+   *  shine), and the brush's pose for the 3D layer. */
   function brushAt(sc, t) {
-    const { ev } = brushPlan(sc), pieces = piecesOf(sc);
+    const plan = brushPlan(sc), { ev } = plan, pieces = piecesOf(sc);
+    if (PREPAINTED.has(sc.type))
+      return { fr: pieces.map((pc) => pc.plan.map(() => 1)), wet: null, pose: restPose(plan.startColor, plan.startColor ? 0.7 : 0) };
     const fr = pieces.map((pc) => pc.plan.map(() => 0));
-    let brush = { pos: { x: REST.x, y: REST.y }, ang: REST.ang, lift: 0, color: null, tip: null };
-    let color = null;
+    const wet = pieces.map((pc) => pc.plan.map(() => null));
+    let paint = plan.startColor, load = plan.startColor ? 0.7 : 0;
+    let pose = restPose(paint, load);
     for (const e of ev) {
-      if (e.color) color = e.color;
+      const span = Math.max(1e-6, e.t1 - e.t0);
       if (e.type === "stroke" || e.type === "dab") {
+        const fT = TOUCH / e.dur, fL = LIFT / e.dur;
+        wet[e.piece][e.stroke] = { t0m: e.t0 + fT * span, t1m: e.t1 - fL * span, dab: e.type === "dab" };
         if (t >= e.t1) fr[e.piece][e.stroke] = 1;
-        else if (t > e.t0) fr[e.piece][e.stroke] = (t - e.t0) / (e.t1 - e.t0);
       }
-      if (t < e.t0 || (t >= e.t1 && e !== ev[ev.length - 1])) continue;
-      const k = e.t1 > e.t0 ? clamp((t - e.t0) / (e.t1 - e.t0)) : 1;
-      if (e.type === "travel") {
-        const kk = easeInOut(k), h = Math.min(110, Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y) * 0.22);
-        brush.pos = { x: lerp(e.from.x, e.to.x, kk), y: lerp(e.from.y, e.to.y, kk) - Math.sin(Math.PI * kk) * h };
-        brush.lift = Math.sin(Math.PI * kk) * 0.9 + 0.1;
-        const toRest = e.to.x === REST.x && e.to.y === REST.y, fromRest = e.from.x === REST.x && e.from.y === REST.y;
-        brush.ang = toRest ? lerp(-0.75, REST.ang, kk) : fromRest ? lerp(REST.ang, -0.75, kk) : -0.75;
-      } else if (e.type === "dip") {
-        brush.pos = { x: e.at.x, y: e.at.y }; brush.ang = -0.75; brush.lift = 0.05;
-        brush.dip = { x: e.at.x, y: e.at.y, col: e.at.col || e.color, k, sink: Math.sin(Math.PI * k) };
-      } else if (e.type === "rinse") {
-        brush.pos = { x: e.at.x + Math.sin(k * Math.PI * 6) * 22, y: e.at.y + Math.cos(k * Math.PI * 4) * 12 }; brush.ang = -0.75; brush.lift = 0.05;
-      } else if (e.type === "stroke" || e.type === "dab") {
-        const pc = pieces[e.piece], st = pc.plan[e.stroke], pts = st.path;
-        const q = e.type === "dab" ? pts[(pts.length / 2) | 0] : pts[Math.max(0, Math.min(pts.length - 1, Math.round(pts.length * k) - 1))];
-        brush.pos = { x: pc.x - pc.sp.ax + q[0], y: pc.y - pc.sp.ay + q[1] }; brush.ang = -0.75; brush.lift = 0;
-        brush.tip = { piece: e.piece, x: q[0], y: q[1], r: q[2] };
-      } else if (e.type === "rest") {
-        brush.pos = { x: REST.x, y: REST.y }; brush.ang = REST.ang; brush.lift = 0;
+      if (t >= e.t1 && e !== ev[ev.length - 1]) {               // a finished event leaves its mark on the hair
+        if (e.type === "dip") { paint = e.color; load = 1; }
+        else if (e.type === "rinse") load = 0;
+        else if (e.type === "stroke" || e.type === "dab") load = Math.max(0.55, load - 0.06);
+        continue;
       }
+      if (t < e.t0) { pose = e.type === "travel" ? poseOfTravel(e, 0, paint, load) : pose; break; }
+      const k = clamp((t - e.t0) / span);
+      if (e.type === "travel") pose = poseOfTravel(e, k, paint, load);
+      else if (e.type === "dip") { pose = poseOfDip(e, k, paint, load); }
+      else if (e.type === "rinse") pose = poseOfRinse(e, k, t, paint, load);
+      else if (e.type === "stroke" || e.type === "dab") {
+        const r = poseOfStroke(pieces[e.piece], e, k, paint, load);
+        fr[e.piece][e.stroke] = r.frac; pose = r.pose;
+      } else pose = restPose(paint, load);
       break;
     }
-    brush.color = color || WC_INK;
-    return { fr, brush };
+    const sw = sway(t);
+    if (pose.axis.z > 0.2) {                                    // not when it lies on the desk
+      const el = Math.asin(clamp(pose.axis.z, -1, 1)) + sw.el, az = Math.atan2(pose.axis.y, pose.axis.x) + sw.az;
+      pose.axis = axisOf(el, az);
+    }
+    return { fr, wet, pose };
+  }
+  function poseOfTravel(e, k, paint, load) {
+    const m = minJerk(k), f = e.from, to = e.to;
+    const dxy = Math.hypot(to.x - f.x, to.y - f.y);
+    const arc = clamp(dxy * 0.16, 6, 150) * Math.sin(Math.PI * k);
+    const elK = f.el === 0 ? minJerk(clamp(k / 0.55)) : to.el === 0 ? minJerk(clamp((k - 0.45) / 0.55)) : m;
+    const el = lerp(f.el, to.el, elK), az = lerp(f.az, to.az, elK);
+    const v = dxy > 1 ? { x: (to.x - f.x) / dxy, y: (to.y - f.y) / dxy } : { x: 0, y: 0 };
+    const lead = el > 0.3 ? { x: v.x * 0.16 * Math.sin(Math.PI * k), y: v.y * 0.16 * Math.sin(Math.PI * k) } : null;
+    return { tip: { x: lerp(f.x, to.x, m), y: lerp(f.y, to.y, m), z: lerp(f.z, to.z, m) + arc }, axis: axisOf(el, az, lead),
+             drag: { x: -v.x, y: -v.y }, press: 0, halfW: DIM3.R, floor: -1e9, paint, load, wet: paint ? 1 : 0.3, dip: null, stir: null };
+  }
+  function poseOfDip(e, k, paint, load) {
+    const b = DIM3.bottle, at = e.at, hand = axisOf(0, AZ);           // the rim on the handle's side
+    let x = at.x, y = at.y, z, el = EL, press = 0, floor = -1e9, drag = { x: -hand.x, y: -hand.y };
+    if (k < 0.3) { const u = minJerk(k / 0.3); z = lerp(b.top + 40, b.ink - 16, u); el = lerp(EL, 1.32, u); }
+    else if (k < 0.48) { const u = (k - 0.3) / 0.18; z = b.ink - 16; el = 1.32; x += 3 * Math.cos(u * 4 * Math.PI); y += 3 * Math.sin(u * 4 * Math.PI); }
+    else if (k < 0.72) { const u = minJerk((k - 0.48) / 0.24); z = lerp(b.ink - 16, b.top + 2, u); el = lerp(1.32, 1.05, u);
+      x += hand.x * (b.neckIn - 7) * u; y += hand.y * (b.neckIn - 7) * u; }
+    else if (k < 0.86) { const u = (k - 0.72) / 0.14;                // drawn over the lip: the hair presses and wipes
+      z = b.top + 1.5; el = 1.05; press = 0.32 * Math.sin(Math.PI * u); floor = b.top;
+      x += hand.x * lerp(b.neckIn - 7, b.neckOut + 6, u); y += hand.y * lerp(b.neckIn - 7, b.neckOut + 6, u); }
+    else { const u = minJerk((k - 0.86) / 0.14); z = lerp(b.top + 1.5, b.top + 40, u); el = lerp(1.05, EL, u);
+      x += hand.x * lerp(b.neckOut + 6, 0, u); y += hand.y * lerp(b.neckOut + 6, 0, u); }
+    const inInk = k > 0.18;
+    return { tip: { x, y, z }, axis: axisOf(el, AZ), drag, press, halfW: DIM3.R * 1.15, floor, paint: inInk ? e.color : paint,
+             load: inInk ? 1 : load, wet: 1, dip: { i: at.i, k: clamp((k - 0.15) / 0.75) }, stir: null };
+  }
+  const rimOf = () => ({ x: CUP.x - 0.71 * (DIM3.glass.inner - 4), y: CUP.y + 0.71 * (DIM3.glass.inner - 4) });
+  function poseOfRinse(e, k, t, paint, load) {
+    const g = DIM3.glass, rim = rimOf();
+    let x = CUP.x, y = CUP.y + 20, z, el = EL, floor = -1e9, stir = null;
+    const deep = g.water - 46;
+    if (k < 0.18) { const u = minJerk(k / 0.18); z = lerp(g.h + 40, deep, u); el = lerp(EL, 1.25, u);
+      if (z < g.water) stir = { x, y, amp: 2.4 * clamp((g.water - z) / 40), phase: t * 14 }; }   // rings start as it goes in
+    else if (k < 0.68) { const u = (k - 0.18) / 0.5, a = u * 4 * Math.PI, r = 34 * Math.sin(Math.PI * Math.min(1, u * 1.6)) ** 0.5;
+      x = CUP.x + r * Math.cos(a); y = CUP.y + 20 + r * Math.sin(a) - 20 * u; z = deep + 4 * Math.sin(a * 0.5); el = 1.25;
+      stir = { x, y, amp: 2.4, phase: t * 14 }; }
+    else if (k < 0.8) { const u = minJerk((k - 0.68) / 0.12); x = lerp(CUP.x, rim.x, u); y = lerp(CUP.y, rim.y, u);
+      z = lerp(deep, g.h + 10, u); el = lerp(1.25, 1.0, u); stir = { x: CUP.x, y: CUP.y, amp: 2.4 * (1 - u), phase: t * 14 }; }
+    else if (k < 0.94) { const u = (k - 0.8) / 0.14; x = rim.x; y = rim.y; z = g.h + 2 + 12 * Math.abs(Math.sin(u * 2 * Math.PI)); el = 1.0; floor = g.h; }
+    else { const u = minJerk((k - 0.94) / 0.06); x = rim.x; y = rim.y; z = lerp(g.h + 2, g.h + 14, u); el = lerp(1.0, 1.0 + (EL - 1.0) * 0.5, u); }
+    const ld = load * (1 - sstep(0.2, 0.68, k));
+    return { tip: { x, y, z }, axis: axisOf(el, AZ), drag: { x: 0, y: 0 }, press: 0, halfW: DIM3.R, floor, paint, load: ld, wet: 1,
+             dip: null, stir };
+  }
+  function poseOfStroke(pc, e, k, paint, load) {
+    const st = pc.plan[e.stroke], pts = st.path, n = pts.length;
+    const scr = (q) => ({ x: pc.x - pc.sp.ax + q[0], y: pc.y - pc.sp.ay + q[1] });
+    const fT = TOUCH / e.dur, fL = LIFT / e.dur;
+    const tangent = (i, P = pts) => { const a = P[Math.max(0, i - 5)], b = P[Math.min(P.length - 1, i + 5)];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { x: (b[0] - a[0]) / l, y: (b[1] - a[1]) / l }; };
+    let x, y, z = 0, press, halfW, frac, drag, lead = null, trail = 1;
+    if (e.type === "dab") {
+      const dabs = dabsOf(st), D = dabs.length, kd = Math.min(D - 1, Math.floor(k * D)), kk = k * D - kd;
+      const cur = dabs[kd], nxt = dabs[kd + 1] || null;
+      const p0 = scr(cur.c), p1 = nxt ? scr(nxt.c) : p0;
+      const fT1 = TOUCH / (TOUCH + LIFT + DAB_SECONDS), fL1 = LIFT / (TOUCH + LIFT + DAB_SECONDS);
+      x = p0.x; y = p0.y; halfW = Math.min(cur.rad, 1.45 * DIM3.R);
+      const hand = axisOf(EL, AZ); drag = { x: -hand.x, y: -hand.y };
+      let fk;
+      if (kk < fT1) { const u = kk / fT1; z = HOVER * (1 - minJerk(u)); press = pressFor(halfW) * 0.4 * sstep(0.6, 1, u); fk = u > 0.8 ? 0.05 : 0; }
+      else if (kk <= 1 - fL1) { const u = (kk - fT1) / (1 - fT1 - fL1); press = pressFor(halfW) * (0.4 + 0.6 * sstep(0, 0.4, u)); fk = Math.max(0.05, sstep(0, 0.6, u)); }
+      else { const u = (kk - (1 - fL1)) / fL1, m = minJerk(u); z = (nxt ? 0.5 : 1) * HOVER * Math.sin(Math.PI * Math.min(1, nxt ? u : u / 2)) + (nxt ? 0 : 0);
+        if (!nxt) z = HOVER * m;
+        x = lerp(p0.x, p1.x, m); y = lerp(p0.y, p1.y, m); press = pressFor(halfW) * (1 - sstep(0, 0.45, u)); fk = 1; }
+      frac = (kd + fk) / D;
+      const tw = 0.22 * Math.sin(Math.PI * clamp((kk - fT1) / (1 - fT1 - fL1)));     // a slight roll of the wrist
+      return { frac, pose: { tip: { x, y, z }, axis: axisOf(EL - 0.12 * press, AZ + tw), drag, press, halfW, floor: 0, paint, load, wet: 1, dip: null, stir: null, splay: 1 } };
+    }
+    const run = runOf(st), cum = run.cum;
+    const mpts = run.main, mn = mpts.length;
+    let fi, u = 0;
+    if (k < fT) fi = 0;
+    else if (k > 1 - fL) { fi = mn - 1; u = 1; }
+    else {
+      u = (k - fT) / (1 - fT - fL);
+      let lo = 0, hi = mn - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= u) lo = mid; else hi = mid; }
+      fi = lo + clamp((u - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo]));
+    }
+    const i0 = Math.floor(fi), i1 = Math.min(mn - 1, i0 + 1), s = fi - i0;
+    const q = [lerp(mpts[i0][0], mpts[i1][0], s), lerp(mpts[i0][1], mpts[i1][1], s), lerp(mpts[i0][2], mpts[i1][2], s)];
+    const p = scr(q); x = p.x; y = p.y;
+    halfW = q[2] * 1.3;
+    // the hand's actual velocity: it slows to nothing in a cusp, so the handle's lean and the
+    // hair's trailing side turn over smoothly instead of flipping with the path's tangent
+    const at = (uu) => { uu = clamp(uu); let lo = 0, hi = mn - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= uu) lo = mid; else hi = mid; }
+      const kk = clamp((uu - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo]));
+      return [lerp(mpts[lo][0], mpts[hi][0], kk), lerp(mpts[lo][1], mpts[hi][1], kk)]; };
+    const secs = e.dur * (1 - fT - fL), du = 0.035;
+    const velAt = (uu) => { const pa = at(uu - du), pb = at(uu + du); return { x: (pb[0] - pa[0]) / (2 * du * secs), y: (pb[1] - pa[1]) / (2 * du * secs) }; };
+    const vel = velAt(u), sp = Math.hypot(vel.x, vel.y);
+    // the hair trails along the velocity averaged over ~0.15 s; where the stroke turns back,
+    // that average shrinks to nothing and the hair stands pressed straight down as it turns
+    let vs = { x: 0, y: 0 };
+    for (let j = -3; j <= 3; j++) { const v = velAt(u + j * 0.02), wj = Math.exp(-j * j / 4); vs.x += v.x * wj; vs.y += v.y * wj; }
+    const vsl = Math.hypot(vs.x, vs.y) / 3.54, tg = tangent(Math.round(fi), mpts);
+    trail = sstep(15, 110, vsl);
+    drag = vsl > 1e-6 ? { x: -vs.x / (vsl * 3.54), y: -vs.y / (vsl * 3.54) } : { x: -tg.x, y: -tg.y };
+    const lk = 0.12 * clamp(sp / STROKE_SPEED, 0, 1.5);
+    lead = { x: vel.x / (sp || 1) * lk, y: vel.y / (sp || 1) * lk };
+    press = pressFor(halfW);
+    // touch-down: the point meets the paper, then the hair spreads; lift-off: it closes, then leaves
+    if (k < fT) { const u = k / fT; z = HOVER * (1 - minJerk(Math.min(1, u / 0.55))); press *= sstep(0.4, 1, u); lead = { x: lead.x * sstep(0, 1, u), y: lead.y * sstep(0, 1, u) }; frac = u > 0.75 ? 1e-4 : 0; }
+    else if (k > 1 - fL) { const u = (k - (1 - fL)) / fL; z = HOVER * minJerk(Math.max(0, (u - 0.4) / 0.6)); press *= 1 - sstep(0, 0.6, u); lead = { x: lead.x * (1 - sstep(0, 1, u)), y: lead.y * (1 - sstep(0, 1, u)) }; frac = 1; }
+    else frac = Math.max(1e-4, u);
+    return { frac, pose: { tip: { x, y, z }, axis: axisOf(EL - 0.1 * press, AZ, lead), drag, press, halfW, floor: 0, paint, load, wet: 1, dip: null, stir: null, trail } };
+  }
+  // the water clouds a little with every rinse, in the colours rinsed out
+  let rinseList = null;
+  function waterAt(t) {
+    if (!rinseList) rinseList = paperScenes.flatMap((sc) => brushPlan(sc).ev.filter((e) => e.type === "rinse"));
+    let amount = 0, r = 0, g = 0, b = 0;
+    for (const e of rinseList) {
+      if (t <= e.t0) break;
+      const w = 0.045 * sstep(e.t0 + 0.2 * (e.t1 - e.t0), e.t0 + 0.7 * (e.t1 - e.t0), t);
+      const [cr, cg, cb] = rgbOf(e.color);
+      amount += w; r += w * cr; g += w * cg; b += w * cb;
+    }
+    if (amount <= 0) return { tint: "#ffffff", amount: 0 };
+    const mixw = (c) => Math.round(lerp(c / amount, 255, 0.3));
+    const hex = (v) => v.toString(16).padStart(2, "0");
+    return { tint: `#${hex(mixw(r))}${hex(mixw(g))}${hex(mixw(b))}`, amount: Math.min(0.75, amount) };
   }
 
   // ---- watercolour, per pixel
@@ -1710,11 +1890,48 @@
     return (chanMask[key] = c);
   }
   const wcCache = {};
-  function wcLayer(pc, fracs, tip, sx0, sy0) {
+  // wet paint is darker and shines where its bead catches the window, then dries in seconds
+  const wetness = (age) => (age < 0 ? 0 : age < 0.6 ? 1 : Math.exp(-(age - 0.6) / 1.8));
+  function wetMapOf(pc, fracs, wet, t, cw, ch) {
+    if (!wet || t == null) return null;
+    const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+    const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, cw, ch);
+    g.globalCompositeOperation = "lighten"; g.lineCap = "round"; g.lineJoin = "round";
+    let any = false;
+    pc.plan.forEach((st, si) => {
+      const info = wet[si], f = fracs[si];
+      if (!info || !(f > 0)) return;
+      const pts = st.path, n = pts.length;
+      const rv = info.dab ? null : runOf(st).reveal;
+      const when = (j) => (info.dab ? (info.t0m + info.t1m) / 2 : info.t0m + rv[j] * (info.t1m - info.t0m));
+      if (isDab(st)) {
+        const dabs = dabsOf(st), D = dabs.length;
+        dabs.forEach((dd, k) => {
+          if (f * D - k <= 0) return;
+          const w = wetness(t - (info.t0m + ((k + 0.5) / D) * (info.t1m - info.t0m))); if (w < 0.02) return;
+          const v = Math.round(255 * w); g.fillStyle = `rgb(${v},${v},${v})`;
+          g.beginPath(); g.arc(dd.c[0], dd.c[1], dd.rad * 1.3, 0, 7); g.fill(); any = true;
+        });
+        return;
+      }
+      for (let j = 1; j < n; j++) {
+        if (pts[j][3] || rv[j] > f || rv[j - 1] > f) continue;
+        const w = wetness(t - when(j)); if (w < 0.02) continue;
+        const v = Math.round(255 * w); g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 2 * pts[j][2] * 1.5;
+        g.beginPath(); g.moveTo(pts[j - 1][0], pts[j - 1][1]); g.lineTo(pts[j][0], pts[j][1]); g.stroke(); any = true;
+      }
+    });
+    if (!any) return null;
+    const b = document.createElement("canvas"); b.width = cw; b.height = ch;
+    const bg = b.getContext("2d"); bg.filter = "blur(3px)"; bg.drawImage(c, 0, 0);
+    return bg.getImageData(0, 0, cw, ch).data;
+  }
+  function wcLayer(pc, fracs, wet, t, sx0, sy0) {
     const sp = pc.sp, done = fracs.every((f) => f >= 1);
     const key = `${sp.text}|${sp.font}|${pc.body}|${pc.mark}`;
-    if (done && wcCache[key]) return wcCache[key];
     const cw = sp.c.width, ch = sp.c.height;
+    const wm = done && wcCache[key] ? null : wetMapOf(pc, fracs, wet, t, cw, ch);
+    if (done && !wm && wcCache[key]) return wcCache[key];
     const out = document.createElement("canvas"); out.width = cw; out.height = ch;
     const og = out.getContext("2d");
     const chans = [{ which: "body", col: pc.body, kinds: ["body", "dot"] }];
@@ -1725,6 +1942,10 @@
       // strokes add up where they overlap, the way a second glaze darkens the first
       const D = document.createElement("canvas"); D.width = cw; D.height = ch;
       const dg = D.getContext("2d"); dg.fillStyle = "#000"; dg.fillRect(0, 0, cw, ch);
+      // bristle streaks, kept apart from the density so the pigment rim does not outline them
+      const SK = document.createElement("canvas"); SK.width = cw; SK.height = ch;
+      const sk = SK.getContext("2d"); sk.fillStyle = "#fff"; sk.fillRect(0, 0, cw, ch);
+      sk.globalCompositeOperation = "multiply"; sk.lineCap = "round"; sk.lineJoin = "round";
       let any = false;
       pc.plan.forEach((st, si) => {
         if (!chn.kinds.includes(st.kind) || !(fracs[si] > 0)) return;
@@ -1733,25 +1954,49 @@
         const g = S.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, cw, ch);
         g.globalCompositeOperation = "lighten"; g.lineCap = "round"; g.lineJoin = "round";
         const pts = st.path, f = fracs[si];
-        if (st.kind === "dot") {
-          const [cx, cy] = pts[(pts.length / 2) | 0];
-          const rad = Math.max(...pts.map((q) => Math.hypot(q[0] - cx, q[1] - cy) + q[2])) * 1.25 * easeOutCubic(Math.min(1, f * 1.2));
-          const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
-          gr.addColorStop(0, "rgb(235,235,235)"); gr.addColorStop(0.8, "rgb(215,215,215)"); gr.addColorStop(1, "rgb(205,205,205)");
-          g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill();
+        if (isDab(st)) {
+          const dabs = dabsOf(st), D = dabs.length;
+          dabs.forEach((dd, k) => {
+            const fk = clamp(f * D - k);
+            if (fk <= 0) return;
+            const [cx, cy] = dd.c, rad = dd.rad * 1.25 * easeOutCubic(Math.min(1, fk * 1.2));
+            const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+            gr.addColorStop(0, "rgb(235,235,235)"); gr.addColorStop(0.8, "rgb(215,215,215)"); gr.addColorStop(1, "rgb(205,205,205)");
+            g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill();
+          });
         } else {
-          const upto = Math.max(1, Math.round(pts.length * f));
-          let along = 0;
+          const run = runOf(st), rv = run.reveal;
+          let along = 0, drawn = 0;
           const total = st.len || 1;
-          for (let i = 1; i < upto; i++) {
+          for (let i = 1; i < pts.length; i++) {
             if (pts[i][3]) continue;
             along += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+            if (rv[i] > f || rv[i - 1] > f) continue;
+            drawn++;
             const load = 1 - 0.32 * (along / total);
             const v = Math.round(255 * load);
             g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 2 * pts[i][2] * 1.3;
             g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); g.stroke();
           }
-          if (upto === 1) { g.fillStyle = "#fff"; g.beginPath(); g.arc(pts[0][0], pts[0][1], pts[0][2] * 1.3, 0, 7); g.fill(); }
+          if (!drawn) { const q = run.main[0]; g.fillStyle = "#fff"; g.beginPath(); g.arc(q[0], q[1], q[2] * 1.3, 0, 7); g.fill(); }
+          // bristle streaks: each hair leaves its own line along the stroke, paler where the
+          // brush runs drier toward the stroke's end
+          const rs = rnd(strHash(sp.text) + si * 131), m0 = run.i0, mn = run.main.length;
+          for (let h = 0; h < 14; h++) {
+            const off = (rs() * 2 - 1) * 0.85, depth = 0.9 + 0.07 * rs(), lw = 1.5 + 2.5 * rs();
+            sk.lineWidth = lw; sk.beginPath();
+            let started = false, along2 = 0;
+            for (let i = m0 + 1; i < m0 + mn; i++) {
+              if (rv[i] > f) break;
+              const a = pts[Math.max(m0, i - 3)], c = pts[Math.min(m0 + mn - 1, i + 3)];
+              const tx = c[0] - a[0], ty = c[1] - a[1], l = Math.hypot(tx, ty) || 1;
+              const w = pts[i][2] * 1.3 * off, X = pts[i][0] - (ty / l) * w, Y = pts[i][1] + (tx / l) * w;
+              along2 += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+              started ? sk.lineTo(X, Y) : sk.moveTo(X, Y); started = true;
+            }
+            const v = Math.round(255 * (depth - 0.06 * (along2 / total)));
+            sk.strokeStyle = `rgb(${v},${v},${v})`; sk.stroke();
+          }
         }
         dg.globalCompositeOperation = "lighter"; dg.globalAlpha = 0.86; dg.drawImage(S, 0, 0);
       });
@@ -1762,8 +2007,16 @@
       const B1 = document.createElement("canvas"); B1.width = cw; B1.height = ch;
       const b1 = B1.getContext("2d"); b1.filter = "blur(2px)"; b1.drawImage(D, 0, 0);
       const B2 = document.createElement("canvas"); B2.width = cw; B2.height = ch;
-      const b2 = B2.getContext("2d"); b2.filter = "blur(6px)"; b2.drawImage(D, 0, 0);
+      const b2 = B2.getContext("2d"); b2.filter = "blur(4px)"; b2.drawImage(D, 0, 0);
       const dd = dg.getImageData(0, 0, cw, ch).data, d1 = b1.getImageData(0, 0, cw, ch).data, d2 = b2.getImageData(0, 0, cw, ch).data;
+      const skC = document.createElement("canvas"); skC.width = cw; skC.height = ch;
+      const skg = skC.getContext("2d"); skg.filter = "blur(0.8px)"; skg.drawImage(SK, 0, 0);
+      const sd = skg.getImageData(0, 0, cw, ch).data;
+      let d3 = null;                                     // the outline's slope, for the wet bead's shine
+      if (wm) { const B3c = document.createElement("canvas"); B3c.width = cw; B3c.height = ch;
+        const b3 = B3c.getContext("2d"); b3.filter = "blur(8px)"; b3.drawImage(chanMask(sp, chn.which), 0, 0);
+        b3.globalCompositeOperation = "multiply"; b3.filter = "blur(8px)"; b3.drawImage(D, 0, 0);
+        d3 = b3.getImageData(0, 0, cw, ch).data; }
       const img = og.createImageData(cw, ch), px = img.data;
       const [cr, cgc, cb] = rgbOf(chn.col);
       for (let i = 0, n = cw * ch; i < n; i++) {
@@ -1777,9 +2030,16 @@
         const rim = clamp((Math.max(raw, near) - wide) * 3.2);    // high just inside the edge
         const x = i % cw, y = (i / cw) | 0;
         const grain = grainAt(sx0 + x, sy0 + y);
-        let dens = Math.min(1.3, Math.max(raw, near * 0.85)) * (0.86 + 0.5 * rim) * (0.8 + 0.36 * grain) * (0.84 + 0.3 * bloom[i]);
-        dens = Math.min(1.35, dens);
+        let dens = Math.min(1.3, Math.max(raw, near * 0.85)) * (0.9 + 0.42 * rim) * (0.8 + 0.36 * grain) * (0.84 + 0.3 * bloom[i]);
+        const wv = wm ? wm[i * 4] / 255 : 0;
+        dens = Math.min(1.45, dens * (1 + 0.2 * wv) * (sd[i * 4] / 255));   // wet paint is deeper; streaks a shade paler
         px[i * 4] = 255 - dens * (255 - cr); px[i * 4 + 1] = 255 - dens * (255 - cgc); px[i * 4 + 2] = 255 - dens * (255 - cb);
+        if (wv > 0.02 && x > 0 && y > 0 && x < cw - 1 && y < ch - 1) {
+          // the bead at a wet edge, on the side facing the window (upper left), catches its light
+          const gx = (d3[(i + 1) * 4] - d3[(i - 1) * 4]) / 255, gy = (d3[(i + cw) * 4] - d3[(i - cw) * 4]) / 255;
+          const spec = wv * (clamp((gx * 0.6 + gy * 0.8) * 7) * 0.6 + 0.04 * bloom[i]);
+          for (let c = 0; c < 3; c++) px[i * 4 + c] += (255 - px[i * 4 + c]) * spec;
+        }
         px[i * 4 + 3] = Math.round(255 * cover);
       }
       const L = document.createElement("canvas"); L.width = cw; L.height = ch;
@@ -1787,59 +2047,53 @@
       og.globalCompositeOperation = "multiply"; og.drawImage(L, 0, 0);
     }
     og.globalCompositeOperation = "source-over";
-    if (tip) {                                         // still wet where the brush is
-      og.globalCompositeOperation = "source-atop";
-      const gr = og.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, tip.r * 2.8);
-      gr.addColorStop(0, "rgba(255,255,255,0.32)"); gr.addColorStop(1, "rgba(255,255,255,0)");
-      og.fillStyle = gr; og.fillRect(tip.x - tip.r * 3, tip.y - tip.r * 3, tip.r * 6, tip.r * 6);
-      og.globalCompositeOperation = "source-over";
-    }
-    if (done) wcCache[key] = out;
+    if (done && !wm) wcCache[key] = out;
     return out;
   }
 
   const paperScenes = scenes.filter((x) => ["besmele", "title", "letter", "outro"].includes(x.type));
-  function drawSheetScene(sc, t, dx, finished) {
-    ctx.save(); ctx.shadowColor = "rgba(40,20,5,0.45)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 12; ctx.shadowOffsetX = 6;
-    ctx.drawImage(sheet(), SHEET.cx - SHEET.w / 2 + dx, SHEET.cy - SHEET.h / 2); ctx.restore();
+  function drawSheetScene(g, sc, t, dx, finished) {
+    g.save(); g.shadowColor = "rgba(40,20,5,0.45)"; g.shadowBlur = 26; g.shadowOffsetY = 12; g.shadowOffsetX = 6;
+    g.drawImage(sheet(), SHEET.cx - SHEET.w / 2 + dx, SHEET.cy - SHEET.h / 2); g.restore();
     const pieces = piecesOf(sc);
-    const { fr, brush } = finished ? { fr: pieces.map((pc) => pc.plan.map(() => 1)), brush: null } : brushAt(sc, t);
+    const at = finished ? { fr: pieces.map((pc) => pc.plan.map(() => 1)), wet: null, pose: null } : brushAt(sc, t);
     pieces.forEach((pc, pi) => {
-      if (!fr[pi].some((f) => f > 0)) return;
+      if (!at.fr[pi].some((f) => f > 0)) return;
       const sx0 = pc.x - pc.sp.ax, sy0 = pc.y - pc.sp.ay;
-      const tip = brush && brush.tip && brush.tip.piece === pi ? brush.tip : null;
-      const layer = wcLayer(pc, fr[pi], tip, sx0, sy0);
-      ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.drawImage(layer, sx0 + dx, sy0); ctx.restore();
+      const layer = wcLayer(pc, at.fr[pi], at.wet ? at.wet[pi] : null, finished ? null : t, sx0, sy0);
+      g.save(); g.globalCompositeOperation = "multiply"; g.drawImage(layer, sx0 + dx, sy0); g.restore();
     });
-    return brush;
+    return at;
   }
+  let bgC = null, bgG = null;
   function seekPaper(t, sc) {
-    ctx.drawImage(desk(), 0, 0);
+    if (!bgC) {
+      bgC = document.createElement("canvas"); bgC.width = W; bgC.height = H; bgG = bgC.getContext("2d");
+      B3.init({ W, H, background: bgC, inks: INKS, cup: CUP, spare: SPARE });
+    }
+    bgG.drawImage(desk(), 0, 0);
     const i = paperScenes.indexOf(sc);
-    let brush = null;
+    let at = null;
     if (i >= 0) {
       const prev = paperScenes[i - 1];
       const e = prev ? easeInOut(prog(t, sc.start, sc.start + 0.55)) : 1;
-      if (prev && e < 1) drawSheetScene(prev, t, -W * e, true);
-      brush = drawSheetScene(sc, t, W * (1 - e), false);
+      if (prev && e < 1) drawSheetScene(bgG, prev, t, -W * e, true);
+      at = drawSheetScene(bgG, sc, t, W * (1 - e), false);
     }
-    ctx.drawImage(props(), 0, 0);                     // the sheets slide under the palette and the glass
-    const b = brush ? brush.brush || brush : { pos: { x: REST.x, y: REST.y }, ang: REST.ang, lift: 0, color: WC_INK };
-    const sink = b.dip ? b.dip.sink : 0;               // going down into the bottle, it looks a little smaller
-    drawBrushOn(ctx, b.pos.x, b.pos.y, b.ang, b.color, BRUSH * (1 + 0.06 * b.lift - 0.06 * sink), b.lift);
-    if (b.dip && sink > 0.15) {                        // the ink closes over the tip, and ripples
-      const { x, y, col, k } = b.dip;
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 18, 0, 7); ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.ellipse(x - 6, y - 7, 6, 3, -0.6, 0, 7); ctx.fill();
-      ctx.save(); ctx.beginPath(); ctx.arc(x, y, 18, 0, 7); ctx.clip();
-      ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - k)})`; ctx.lineWidth = 1.5;
-      for (const rr of [6 + 14 * k, 2 + 10 * k]) { ctx.beginPath(); ctx.arc(x + 3, y + 3, rr, 0, 7); ctx.stroke(); }
-      ctx.restore();
-      // the handle above the ink stays: redraw it from the ferrule up
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(x, y, 18, 0, 7, true); ctx.clip("evenodd");
-      drawBrushOn(ctx, b.pos.x, b.pos.y, b.ang, b.color, BRUSH * (1 - 0.06 * sink), b.lift);
-      ctx.restore();
+    // the brush over the shutter's open time: a fast move blurs, as on film
+    const poseAt = (tt) => (i >= 0 ? brushAt(sc, tt).pose : restPose(null, 0));
+    const a = poseAt(t - SHUTTER / 2), b = poseAt(t + SHUTTER / 2);
+    const move = Math.hypot(b.tip.x - a.tip.x, b.tip.y - a.tip.y, b.tip.z - a.tip.z)
+      + 600 * Math.hypot(b.axis.x - a.axis.x, b.axis.y - a.axis.y, b.axis.z - a.axis.z);
+    const n = Math.max(1, Math.min(12, Math.ceil(move / 4)));
+    for (let k = 0; k < n; k++) {
+      const tt = n === 1 ? t : t - SHUTTER / 2 + ((k + 0.5) / n) * SHUTTER;
+      const pose = n === 1 && at ? at.pose : poseAt(tt);
+      pose.water = { ...waterAt(tt), stir: pose.stir };
+      const c = B3.render(pose, k === 0);
+      ctx.globalAlpha = 1 / (k + 1); ctx.drawImage(c, 0, 0);
     }
+    ctx.globalAlpha = 1;
   }
 
   // ---------------------------------------------------------------- frame
@@ -1894,10 +2148,16 @@
 
   window.__duration = TL.duration;
   // for the review pack: when each painted scene's last stroke ends and the brush is back
+  // for probes: one painted scene's brush events (type, natural seconds, start, end)
+  window.__brushEvents = (i) => brushPlan(paperScenes[i]).ev.map((e) => ({ type: e.type, dur: +e.dur.toFixed(3), t0: +e.t0.toFixed(3), t1: +e.t1.toFixed(3) }));
+  window.__pose = (t) => { const sc = sceneAt(t); if (!paperScenes.includes(sc)) return null;
+    const r = brushAt(sc, t); return { fr: r.fr, pose: r.pose, n: piecesOf(sc).map((pc) => pc.plan.map((st) => [st.kind, st.path.length, Math.round(st.len), st.path.filter((q) => q[3]).length])) }; };
   window.__brushTimes = () => (PAPER ? paperScenes.map((sc) => {
     const { ev, end } = brushPlan(sc);
     const strokes = ev.filter((e) => e.type === "stroke" || e.type === "dab");
-    return { type: sc.type, start: sc.start, text: sc.text || null, lastStroke: strokes.length ? strokes[strokes.length - 1].t1 : null, rest: end, natural: brushPlan(sc).natural };
+    const iLast = ev.lastIndexOf(strokes[strokes.length - 1]);
+    return { type: sc.type, start: sc.start, text: sc.text || null, lastStroke: strokes.length ? strokes[strokes.length - 1].t1 : null, rest: end,
+             natural: brushPlan(sc).natural, lastNatural: ev.slice(0, iLast + 1).reduce((a, e) => a + e.dur, 0) };
   }) : []);
   window.__ready = document.fonts.ready.then(() =>
     Promise.all([

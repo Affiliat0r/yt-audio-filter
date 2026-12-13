@@ -271,6 +271,24 @@ def test_ders_3b_every_letter_once_with_one_hareke_shuffled_after_a_silence():
 
 
 @NEEDS_AUDIO
+def test_paper_style_says_each_letter_pause_says_it_again_after_it_is_painted():
+    # owner, 2026-12-13: "ta ... pause ... ta, then the next letter"; the letter is
+    # finished before it is first said (the brush may go home during the first hearing)
+    from elifba.storyboard import BRUSH_LEAD, SANDWICH_PAUSE, duration, paint_until_last
+
+    ep = episode("karisik_hareke", style="paper")
+    scenes = [s for s in ep["scenes"] if s["type"] == "letter"]
+    assert len(scenes) >= 15 and ep["duration"] <= MAX_SECONDS
+    for sc in scenes:
+        said = [a for a in ep["audio"] if sc["start"] <= a["t"] < sc["end"]]
+        assert len(said) == 2 and said[0]["path"] == said[1]["path"]
+        assert said[0]["t"] >= sc["start"] + BRUSH_LEAD + paint_until_last(sc["text"])
+        gap = said[1]["t"] - (said[0]["t"] + said[0]["dur"])
+        assert abs(gap - SANDWICH_PAUSE) < 2e-3                          # times are kept to the ms
+        assert sc["paint"][0] == pytest.approx(sc["start"] + BRUSH_LEAD, abs=1e-3)
+
+
+@NEEDS_AUDIO
 def test_ders_5_rows_mix_all_three_harakat_then_reads_words_from_the_right_units():
     ep = episode("harekeli")
     rows = [s for s in ep["scenes"] if s["type"] == "triple"]

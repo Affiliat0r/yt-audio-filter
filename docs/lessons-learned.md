@@ -154,6 +154,29 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
   markless font in ink; a per-hareke font for mixed marks.
 - **Composite in the right order.** Water over an already-premultiplied leaf
   counted its edge twice and drew a hairline across the drop.
+- **A 3D object over a 2D scene: hand the 2D frame to WebGL as a texture** on the
+  ground plane, under a perspective camera whose z = 0 plane maps pixel for pixel
+  (fov = 2·atan(H/2 / height)), unlit and untonemapped. Then glass refracts it,
+  shadows fall on it (a ShadowMaterial plane), and the object's contact point lands
+  exactly on the 2D paint. Headless Edge runs WebGL on the real GPU.
+- **Metal and glass need a dark room around one bright light** in the environment
+  map; a bright, even environment made the ferrule white plastic and the inks pastel.
+
+## 6b. Motion that reads as a hand
+
+- **Nothing moves faster than a hand could.** A performance squeezed into a short
+  scene (the Elif-Ba title ran at 10x) is the first thing that reads as fake. Cut
+  the performance or show its result, never fast-forward it.
+- Human movement has laws: reaches follow a minimum-jerk profile and take
+  log-distance time (Fitts); a pen slows in curves (speed ∝ curvature^-1/3);
+  contact is staged (touch, spread, close, lift), not switched.
+- **Scan the pose, not just the pictures.** Sample the pose every frame for the
+  whole film and flag any frame whose change is 2.5x both neighbours; then check
+  directions separately (the hair's trailing direction flipped 125° in one frame
+  at a cusp while the position scan was clean). Every flag so far was a real bug:
+  a phase ending where the next did not begin, a lean switched on at once.
+- Where a direction is undefined (a stroke turning back), make the thing that shows
+  it vanish there (the hair stops trailing), rather than choosing a side.
 
 ## 7. Rain, motion and the loop
 
@@ -267,6 +290,29 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
 - One critic round (two reviews, mean 4.35) found real bugs (no answer silence,
   vector-looking paint, brush jumps, voice B misheard); the owner then stopped the
   loop: "no more critic review rounds, you're wasting time". Act on the owner's notes.
+- **Owner, 2026-12-13: "the brush and everything it does, ten times more realistic",
+  and "ta ... pause ... ta, then the next letter".** The brush is now a 3D object
+  (`engine/brush3d.js`, three.js r159 vendored in `engine/vendor/`, WebGL on the
+  GPU): lacquered handle, crimped nickel ferrule, a tuft of hair that bends, presses
+  flat to exactly the stroke's width and trails behind, single hairs that fan out
+  when pressed; perspective from a camera 2600 px above the desk; a window key light
+  with contact-hardening shadows (PCSS); glass inkwells with ink in them; a water
+  glass that clouds with each rinse and ripples when stirred; motion blur over a
+  1/60 s shutter. Every action is staged: reach (minimum-jerk, Fitts timing), dip and
+  wipe on the lip, touch down / spread / close / lift (0.18 s each), strokes at
+  speed ~ curvature^-1/3, two presses for a touching pair of dots, rinse and tap.
+  - Each paper letter is now said, paused 3 s, said again (`SANDWICH_PAUSE`); the
+    first hearing starts when the last stroke ends (the brush goes home during it).
+  - **No fast-forward, ever.** The besmele, title and "Aferin!" were painted in
+    their short scenes at 2.4x, 10x and 2.9x speed; they now arrive already painted
+    (`PREPAINTED`) and only letters are painted on screen, at real speed.
+  - The brush is a large round (belly radius 26 px): a smaller one had to spread
+    2.5x to fill ت's bowl and read as a rubber paddle.
+  - Realism costs time: ders 3b holds 16 letters in 4:58 (was 17), harakat as even
+    as the shuffle allows. Rerun `python -m elifba.paint_times` after any change to
+    the brush; it records the time to the last stroke too.
+  - Still open, for the owner: no hand holds the brush (a hand is a figure; ask
+    before adding one).
 - A render whose output file is open in a video player cannot be replaced on
   Windows (`PermissionError` on `partial.replace`): the finished render stays as
   `.partial.mp4`. Close the player first, or render to a new name. Diyanet refuses the sandboxed
@@ -592,6 +638,33 @@ silently kept the old title.
 - After any upload, read the title back before reporting it.
 
 **Guards:** `tests/test_stub_metadata.py`.
+
+---
+
+## 2026-12-13 — the 3D brush: hopping over spurs, white streaks, a paddle
+
+**Symptom.** After the brush became 3D, it reached the end of ت's stroke at 42% of
+the stroke's time and spent the rest hopping, unpressed, over finished paint;
+later, the bristle streaks added to the paint showed as white lines.
+
+**Tried.** For the streaks: weaker streaks (still white), then taking the wet
+shine's slope from a wider blur (paler, still outlined).
+
+**Root causes.** (1) A thinned glyph's skeleton is one run plus side branches; ت's
+body had 13 one-point spurs, each timed as a lift. (2) Two effects amplified any
+streak: the wet bead's shine (taken from the slope of the streaked density) and
+the pigment rim (density minus its blur), which darkened both sides of every streak.
+(3) A 44 px belly spreading to ~110 px read as a rubber paddle, not hair.
+
+**Fix.** The brush follows the main run (`runOf`); a spur's paint appears when the
+brush passes its nearest point. Streaks live in their own map and multiply the
+final density, outside the rim and shine. A large round brush (radius 26).
+
+**Rule.** Check a new effect at 3-4x crops in wet and dry state before stacking the
+next; when a stroke is drawn from a skeleton, time only the main run.
+
+**Guards.** `tests/test_elifba.py::test_paper_style_says_each_letter_pause_says_it_again_after_it_is_painted`;
+the pose scan in Part I §6b.
 
 ---
 
