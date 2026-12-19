@@ -335,6 +335,27 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
     so the trailing fibres show against paint of their own colour.
   - **No hand** holds the brush (owner, 2026-12-13, asked and answered): the brush
     moves on its own. Don't add a hand, arm or any figure to this style.
+- **The paper series (owner, 2026-12-19):** ders 1 (elif–ya) and ders 2 (shuffled)
+  in **two parts each** (14 letters, ~3:35), ders 3 **writes short words** ("gewoon de
+  schrijfvolgorde, simpele woorden, niet te diep": body right to left, dots, harakat),
+  and **numbers 1-20 in nl/tr/en**. **Voice B for all of it, never ask** ("natuurlijk
+  stem B ... ben je gek?"). Every letter and word keeps the sandwich, also in the
+  shuffled lesson.
+- **Numbers:** numeral painted, then one dab per unit in a pencilled ten-frame (2x5);
+  from 11 the first ten-frame arrives full. To fit 5:00 the dots go at 2.5 a second
+  and the wait after the second hearing is 0.5 s (4:57). Recordings: Wikimedia
+  Commons, CC BY / BY-SA (`fetch_numbers.py`, credits in `data/numbers_sources.json`);
+  Lingua Libre had all 20 for tr (ToprakM) and en ("Back ache") but only 11 for nl,
+  so nl uses the `Nl-<word>.ogg` files. Voice B makes mixed speakers one voice.
+  Commons rate-limits hard (429 on upload.wikimedia.org): fetch slowly, resume.
+- **A subtitle "1" at 84 px read as a J** once painted (its flag melts): the numbers'
+  title is 124 px, weight 900. Check every small numeral as rendered.
+- **Voice B is checked per clip by Whisper, and the check must fit the clip:** a
+  syllable must match exactly; a word or number scores by similarity, all versions
+  tried, the best kept; a number also against its known word (Whisper writes "13",
+  hears "twee" as "TV" in the original). Words voice B still garbles are left out of
+  the lesson (`UNCLEAR_IN_VOICE_B`). The batch conversion is tried first: a single
+  conversion costs credits again (free plan: 10,000 a month).
 - A render whose output file is open in a video player cannot be replaced on
   Windows (`PermissionError` on `partial.replace`): the finished render stays as
   `.partial.mp4`. Close the player first, or render to a new name. Diyanet refuses the sandboxed
@@ -662,6 +683,25 @@ silently kept the old title.
 **Guards:** `tests/test_stub_metadata.py`.
 
 ---
+
+## 2026-12-19 — ث lost its top dot in a word, and voice B kept its first guess
+
+**Symptom.** In ders 3's ثَمَرَ the top dot of ث was a thin crescent: two dots
+instead of three. Single letters were fine.
+**Tried.** Splitting the dot blob into three dabs (k-means): the top dot vanished
+completely, and ت got three dabs on two dots.
+**Root cause.** At word size the top dot is its own component but thins to nothing,
+and `paintPlan` dropped strokes with an empty path; the crescent was the pair's dab
+reaching into it. Then the replacement one-point path was in mask pixels, not sprite
+pixels (`/ PLAN_SCALE` missing). The leftover dark seam: dabs added ("lighter") into
+the neighbouring dot.
+**Fix.** A component that thins to nothing gets one dab at its thickest point, in
+sprite pixels; dabs composite with "lighten".
+**Also.** Voice B took the first (most childlike) version of every clip longer than a
+syllable, so 5 of 11 words drifted; and 3-letter words were judged as one syllable.
+Now every version is scored and the best kept (see Part II).
+**Rule.** Look at every dotted letter inside a word at full resolution, not only
+alone; count the dots. A Whisper check is only as good as what it compares.
 
 ## 2026-12-13 — the 3D brush: hopping over spurs, white streaks, a paddle
 

@@ -207,6 +207,16 @@ def same(heard: str, heard_orig: str, language: str) -> bool:
     return word(heard) == word(heard_orig)
 
 
+def _expected_word(rel) -> tuple | None:
+    """(n, word) for a numbers recording (audio/numbers/<lang>/<n>.<ext>), else None."""
+    parts = Path(rel).parts
+    if len(parts) < 4 or parts[-3] != "numbers":
+        return None
+    from elifba.fetch_numbers import WORDS
+    n = int(Path(parts[-1]).stem)
+    return n, WORDS[parts[-2]][n - 1]
+
+
 def dubbed(path: Path, language: str = "ar") -> Path:
     """The voice-B version of a recording under ``elifba/``, made once and cached.
     ``language`` is what Whisper listens for when it checks the new voice against the
@@ -232,12 +242,21 @@ def dubbed(path: Path, language: str = "ar") -> Path:
     # (2026-12-19: taking the first version of every word let 5 of 11 drift, ترك -> "شكرا لك")
     # a syllable or a letter's name, not a word: Diyanet's words sit in the "uygulama" pages
     short = language == "ar" and "uygulama" not in str(rel) and len(norm(heard_orig)) <= 3
+    expected = _expected_word(rel)
     def score(heard: str) -> float:
         import difflib
         if short:
             return 1.0 if syllable(heard) == syllable(heard_orig) else 0.0
-        a, b = (norm(heard), norm(heard_orig)) if language == "ar" else (word(heard), word(heard_orig))
-        return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+        if language == "ar":
+            a, b = norm(heard), norm(heard_orig)
+            return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+        # a number: Whisper writes "13" for "dertien" and hears "twee" as "TV" even in the
+        # original, so the known word counts too, and so does its numeral
+        h = word(heard)
+        if expected and h == str(expected[0]):
+            return 1.0
+        refs = [word(heard_orig)] + ([word(expected[1])] if expected else [])
+        return max((difflib.SequenceMatcher(None, h, r).ratio() for r in refs if r and h), default=0.0)
     best = None
     for name, src in sources:
         if name == "single":
