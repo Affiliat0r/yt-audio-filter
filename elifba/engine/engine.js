@@ -816,6 +816,19 @@
             [[2.9, 1.5], [3.6, 1], [4.6, 1.8], [5.3, 1.8], [4.6, 1.85], [3.5, 3.3], [2.2, 4.6], [2, 3.6], [2.2, 4.6], [1.5, 8.5], [0.8, 10], [0, 9.9]]],
     "عبد": [[[9.3, 2.5], [8.3, 1.4], [7.3, 2.3], [6.9, 4.5], [7.6, 7.8], [10, 5], [7.6, 7.8], [6, 9.8], [5.2, 9], [5.3, 7], [5.2, 9], [4, 9.9], [2.6, 7.2]],
             [[2.4, 0], [2.5, 7.2], [1.8, 9], [0.6, 10], [0, 9.5], [0, 7]]],
+    "خلق": [[[6.3, 4.6], [7, 4], [8.3, 4.9], [10, 4.9], [8.3, 4.9], [6, 6.8], [5, 5.9]],
+            [[4.95, 0], [5, 5.9], [4, 6.8], [3.4, 6.95], [3.35, 6], [2.8, 5.3], [2.1, 6], [2.5, 6.9], [3.4, 6.95], [3.3, 8.3], [1, 10], [0, 9], [0.5, 6.3]]],
+    "احد": [[[9.8, 0], [9.8, 10]],
+            [[3.9, 6.2], [5, 5.2], [6.4, 6.3], [8, 6.4], [6.4, 6.3], [5, 8.5], [3.6, 9.3], [2.6, 8.5], [2.3, 7.3]],
+            [[2.2, 2.6], [2.3, 7.3], [1.5, 8.5], [0.5, 9.1], [0, 7.3]]],
+  };
+  /** Where each syllable of a ders-3 word sits, as x on the STROKES grid (owner,
+   *  2026-12-19: while the word is said, "point with the brush at where you are"). */
+  const POINTS = {
+    "امر": [9.7, 7, 3.3], "سال": [7.6, 4.9, 1.6], "بعث": [9.2, 7.4, 3], "سكت": [9, 5.8, 2],
+    "بدا": [8.2, 4.3, 0.4], "فتح": [9.3, 7, 2.2], "ختم": [8, 4.9, 0.8], "عدد": [8.5, 4.2, 0.9],
+    "جعل": [8.2, 4.9, 1.3], "مثل": [9.5, 6.6, 1.8], "حذر": [8.2, 4.4, 2.1], "شجر": [8.8, 4.6, 1.9],
+    "عبد": [8.5, 5.2, 1.2], "خلق": [8.2, 5, 2], "احد": [9.8, 5.5, 1.2],
   };
   const strokeKey = (text) => text.replace(/[ً-ْٰ]/g, "");
   /** STROKES made into pen paths on one mask: each waypoint snapped to the body's skeleton,
@@ -871,6 +884,7 @@
       if (extra.length) out.push(extra);
     }
     out.missed = missed.length;
+    out.box = { x0, y0, x1, y1 };
     return out;
   }
   /** A fatha or kasra is one slanted bar, written in one stroke from its upper right to
@@ -898,6 +912,7 @@
     return out.length >= 2 ? out : null;
   }
   const planCache = {}, plansMissed = {};
+  const POINT_BELOW = 48;                        // the pointing tip this far under the ink
   /** The strokes of a sprite in writing order, with each stroke's share of the painting time. */
   function paintPlan(sp, byX = false) {
     const key = `${sp.text}|${sp.font}|${byX}`;
@@ -929,6 +944,19 @@
         const body = info.filter((c) => c.body);
         const ss = specStrokes(spec, body, mk, d);
         plansMissed[sp.text] = ss.missed;
+        const px = POINTS[strokeKey(sp.text)];
+        if (px) {
+          // under each letter, clear of everything that hangs below it (a bowl, a dot): the
+          // harakat are above, so the brush points from below
+          const { x0, x1 } = ss.box, half = 0.07 * (x1 - x0);
+          strokes.points = px.map((gx) => {
+            const cx = x0 + (x1 - x0) * gx / 10;
+            let low = 0;
+            for (let y = 0; y < mk.h; y++) for (let x = Math.max(0, Math.round(cx - half)); x <= Math.min(mk.w - 1, Math.round(cx + half)); x++)
+              if (mk.m[y * mk.w + x]) low = Math.max(low, y);
+            return [cx / PLAN_SCALE, low / PLAN_SCALE + POINT_BELOW];
+          });
+        }
         for (const path of ss) strokes.push({ kind: "body", path });
         info.splice(0, info.length, ...info.filter((c) => !c.body));
         for (const c of info) {
@@ -1675,6 +1703,7 @@
   const REST = { x: 1480, y: 1036, z: 28, el: 0, az: -0.06 };   // lying on the desk below the sheet
   const SPARE = { x: 150, y: 760, az: -1.35 };                  // a second brush lying at the left
   const EL = 0.93, AZ = -0.75;           // while painting: ~53° above the paper, the handle to the upper right
+  const POINT_Z = 30, POINT_EL = 0.9, POINT_AZ = 0.75;   // pointing: just over the paper, the handle down and to the right
   const HOVER = 28;                      // the tip's height just before it touches down
   const TOUCH = 0.18, LIFT = 0.18;       // s: the hair settling onto the paper, and leaving it
   const DIP = 0.85, RINSE = 1.15;        // s: into the ink and wiped on the rim; stirred in the water and tapped
@@ -1969,7 +1998,37 @@
     const k = Math.min(1, (w1 - w0) / natural);
     let t = w0;
     for (const e of ev) { e.t0 = t; t += e.dur * k; e.t1 = t; }
+    const pts = sc.said && pieces[0] && pieces[0].plan.points;
+    if (pts) t = pointAlong(sc, ev, pieces[0], pts);
     return (sc._brush = { ev, end: t, natural, endColor: color, startColor: prev ? prev.endColor : null });
+  }
+  /** Owner, 2026-12-19: while a word is said syllable by syllable, "point with the brush
+   *  at where you are", so the child knows where to look. The brush stays over the sheet
+   *  after its last stroke instead of going home; at each syllable it is under that
+   *  letter (from below, the harakat are above), its handle turned down and away so it
+   *  hides nothing; in the pause it waits under the first letter; after the second
+   *  hearing it goes home. Returns when it is back at rest. */
+  function pointAlong(sc, ev, pc, pts) {
+    while (ev.length && ev[ev.length - 1].type !== "stroke" && ev[ev.length - 1].type !== "dab") ev.pop();
+    const at = pts.map(([x, y]) => ({ x: pc.x - pc.sp.ax + x, y: pc.y - pc.sp.ay + y, z: POINT_Z, el: POINT_EL, az: POINT_AZ }));
+    const last = ev[ev.length - 1];
+    let pose = last ? hoverAt(...(() => { const st = pc.plan[last.stroke], q = isDab(st) ? dabsOf(st).slice(-1)[0].c : runOf(st).main.slice(-1)[0];
+      return [pc.x - pc.sp.ax + q[0], pc.y - pc.sp.ay + q[1]]; })()) : { ...REST };
+    let t = last ? last.t1 : sc.start;
+    const hold = (until) => { if (until > t + 1e-3) { ev.push({ type: "hold", at: pose, dur: until - t, t0: t, t1: until }); t = until; } };
+    const move = (to, arrive, d) => {
+      const t0 = Math.max(t, arrive - d), t1 = Math.max(t0 + 0.12, arrive);
+      hold(t0); ev.push({ type: "travel", from: pose, to, dur: t1 - t0, t0, t1 }); pose = to; t = t1;
+    };
+    const hearings = beatsIn("letter", sc.start, sc.end + 0.01);
+    hearings.forEach((h, hi) => {
+      sc.said.forEach((o, j) => move(at[j], h.t + o - 0.04, j ? 0.24 : 0.38));
+      const end = h.t + h.dur;
+      if (hi < hearings.length - 1) move(at[0], end + 0.9, 0.5);        // ready under the first letter
+      else move({ ...REST }, end + 0.75, 0.6);
+    });
+    ev.push({ type: "rest", dur: 0, t0: t, t1: t });
+    return t;
   }
   const axisOf = (el, az, lead) => {
     let x = Math.cos(el) * Math.cos(az), y = Math.cos(el) * Math.sin(az), z = Math.sin(el);
@@ -2046,6 +2105,7 @@
       if (e.type === "travel") pose = poseOfTravel(e, k, paint, load);
       else if (e.type === "dip") { pose = poseOfDip(e, k, paint, load); }
       else if (e.type === "rinse") pose = poseOfRinse(e, k, t, paint, load);
+      else if (e.type === "hold") pose = poseOfTravel({ from: e.at, to: e.at }, 1, paint, load);
       else if (e.type === "stroke" || e.type === "dab") {
         const r = poseOfStroke(pieces[e.piece], e, k, paint, load);
         fr[e.piece][e.stroke] = r.frac; pose = r.pose;

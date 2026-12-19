@@ -411,13 +411,15 @@ def yazilis_items() -> List[Dict]:
             continue
         seen.add(w["text"])
         sound = w["sound"]
+        said = None
         if ARABIC_VOICE == "tts":
-            from elifba.tts_arabic import word_file
+            from elifba.tts_arabic import word_file, word_onsets
             sound = word_file(w["text"])
             if sound is None:              # only the words that fit the lesson were voiced
                 break
+            said = word_onsets(w["text"])  # syllable by syllable: the brush points at each
         items.append({"text": w["text"], "letter": w["letter"], "sound": sound,
-                      "mark": HARAKAT_COLORS["fetha"]})
+                      "mark": HARAKAT_COLORS["fetha"], **({"said": said} if said else {})})
     return items
 
 
@@ -563,6 +565,8 @@ def letter_segment(s: Script, item: Dict, number: int, marked: bool, paper: bool
     scene = s.open_scene("letter", text=item["text"], color=INK if marked else color_of(letter),
                          rim=color_of(letter), mark=item.get("mark", MARK_COLOR) if marked else None,
                          heavy=letter in HEAVY, number=number)
+    if paper and item.get("said"):
+        scene["said"] = item["said"]       # when each syllable starts in a hearing
     if paper:
         natural = paint_seconds(item["text"])
         scene["paint"] = [round(s.t + BRUSH_LEAD, 3), round(s.t + BRUSH_LEAD + natural, 3)]

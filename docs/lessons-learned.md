@@ -400,6 +400,28 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   *before* the storyboard measures it, so the second hearing, the 3 s pause and the
   five-minute budget follow on their own (11 words still fit, 4:58), and the child
   shift after it lands where it always did. Whisper still hears all 15 words.
+- **Then syllable by syllable, and the brush points (owner, same day):** slowed down, "the
+  letters do not come out clearly; say them separately, me, ra, with a very small pause
+  so it seems one whole", and "it is not clear to the child where to look: point with
+  the brush where you are". `tts_arabic.syllables`: each word is cut out of the take at
+  its consonant onsets (اَ | مَ | رَ), each syllable's *vowel* is drawn out and its
+  consonant kept as recorded, every syllable ~0.41 s and equally loud, 0.09 s between.
+  The onsets go to the scene (`said`), and `pointAlong` in engine.js moves the brush
+  under each letter as its syllable starts (from below: the harakat are above; handle
+  turned down and away), waits under the first letter in the pause, goes home after
+  the second hearing. `POINTS` holds each word's letter positions on the STROKES grid.
+  What each fix took (Whisper on the words in a row as the judge):
+  - stretching by voicing stretched ر, ل, م like vowels: a ر tap 2.3x long was heard د;
+  - the vocoder softens a stop's burst: the consonant is now the recording itself;
+  - the speech engine's timestamp for a vowel can fall inside the burst before it
+    (ختم's ت): the vowel starts no earlier than 30 ms after the consonant sounds;
+  - cut out of a word, the last syllable was 5-13 dB under the first (the voice falls at
+    a word's end) and the middle one 0.2 s against 0.7 s: levelled and evened out.
+  Whisper cannot judge a lone CV syllable: it heard Diyanet's own human رَ as "إلى اللقاء".
+  Judge the words in a row, and not first in the row (the first word is misheard more).
+  Left as is: in voice B, Whisper hears ختم as خدم; it does so for the unshifted adult
+  voice in a short context too (the take's ت is weak), and a +5 dB consonant boost did
+  not change it, so the boost was not kept.
 - **Writing order (owner, 2026-12-19: "the writing in arabic is from right to left.
   from top to bottom ... fetch real videos of arabic calligraphy and try to learn how
   it's done").** The order now comes from real hands: six handwriting videos read frame
