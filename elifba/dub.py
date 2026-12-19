@@ -210,7 +210,7 @@ def same(heard: str, heard_orig: str, language: str) -> bool:
 def _expected_word(rel) -> tuple | None:
     """(n, word) for a numbers recording (audio/numbers/<lang>/<n>.<ext>), else None."""
     parts = Path(rel).parts
-    if len(parts) < 4 or parts[-3] != "numbers":
+    if len(parts) < 4 or not parts[-3].startswith("numbers"):
         return None
     from elifba.fetch_numbers import WORDS
     n = int(Path(parts[-1]).stem)
@@ -232,10 +232,14 @@ def dubbed(path: Path, language: str = "ar") -> Path:
     # the batch version first; a clip converted on its own costs credits again (the free
     # plan's 10,000 a month), so that is made only when the batch version fails
     sources = []
-    batch = _batch_of(rel)
-    if batch is not None and batch.exists():
-        sources.append(("batch", batch))
-    sources.append(("single", sts))
+    if rel.parts[1] == "numbers_tts":
+        # already Jessica's voice, made from the text (tts_eleven.py): only the child shift
+        sources.append(("tts", path))
+    else:
+        batch = _batch_of(rel)
+        if batch is not None and batch.exists():
+            sources.append(("batch", batch))
+        sources.append(("single", sts))
     heard_orig = hear(path, language)
     # every version (source x childlike shift) is scored by how close Whisper hears it to
     # the original: a syllable must match exactly; a word or number scores by similarity
@@ -288,7 +292,7 @@ def dubbed(path: Path, language: str = "ar") -> Path:
 def dub_timeline(timeline: dict) -> dict:
     """Point every clip of a timeline, the besmele included, at its voice-B version."""
     language = timeline.get("language", "ar")
-    batch_sts(sorted({a["path"] for a in timeline["audio"] if a["kind"] == "voice"}))
+    batch_sts(sorted({a["path"] for a in timeline["audio"] if a["kind"] == "voice" and "numbers_tts" not in a["path"]}))
     for item in timeline["audio"]:
         lang = language if item["kind"] == "voice" else "ar"
         item["path"] = str(dubbed(ROOT / item["path"], lang).relative_to(ROOT)).replace("\\", "/")

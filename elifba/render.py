@@ -184,11 +184,13 @@ def main() -> None:
                     help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays. "
                          "google: the numbers lessons spoken by Google Cloud TTS (elifba/tts_google.py)")
     args = ap.parse_args()
+    from elifba import storyboard
     if args.voice == "google":
-        from elifba import storyboard
         if args.lesson not in storyboard.NUMBER_LESSONS:
             raise SystemExit("--voice google is for the numbers lessons only")
         storyboard.NUMBER_VOICE = "google"
+    elif args.voice == "b" and args.lesson in storyboard.NUMBER_LESSONS:
+        storyboard.NUMBER_VOICE = "tts"         # voice B from the text, not re-voiced Commons files
 
     tl = episode(args.lesson, style=args.style)     # the paper style has its own timing (paint, then the silence)
     if args.voice == "b":

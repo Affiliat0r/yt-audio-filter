@@ -417,15 +417,17 @@ NUMBER_LESSONS = {
 }
 
 
-#: whose voice says the numbers: "human" (Commons, for voice B) or "google" (tts_google.py);
-#: render.py --voice google sets it before building the episode
+#: whose voice says the numbers: "tts" (ElevenLabs text-to-speech in voice B's voice,
+#: tts_eleven.py; what --voice b uses), "google" (tts_google.py) or "human" (the Commons
+#: recordings, rejected by the owner on 2026-12-19). render.py sets it.
 NUMBER_VOICE = "human"
+NUMBER_FOLDER = {"human": "numbers", "tts": "numbers_tts", "google": "numbers_google"}
 
 
 def number_items(lang: str) -> List[Dict]:
     """1 to 20: the numeral, then one dot per unit in a ten-frame; from 11 on the first
     ten-frame arrives full and only the units are dotted."""
-    folder = AUDIO / ("numbers_google" if NUMBER_VOICE == "google" else "numbers") / lang
+    folder = AUDIO / NUMBER_FOLDER[NUMBER_VOICE] / lang
     items = []
     for n in range(1, 21):
         sound = next(folder.glob(f"{n}.*"), folder / f"{n}.wav")

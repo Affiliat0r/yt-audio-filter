@@ -348,13 +348,25 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   Lingua Libre had all 20 for tr (ToprakM) and en ("Back ache") but only 11 for nl,
   so nl uses the `Nl-<word>.ogg` files. Voice B makes mixed speakers one voice.
   Commons rate-limits hard (429 on upload.wikimedia.org): fetch slowly, resume.
-- **The numbers are spoken by Google Cloud TTS (owner, 2026-12-19):** the Commons
-  recordings re-voiced as voice B sounded "truly abysmal" to the owner, who asked for
-  Google's Text-to-Speech instead (`elifba/tts_google.py`, Chirp 3 HD, rate 0.9;
-  `render.py --voice google`). The owner's override is for the numbers only: the
-  letters stay Diyanet / voice B, the besmele stays human. The lesson behind it: a
-  Whisper score is not a listening test. "17/20 match" went out as a sound the owner
-  could not stand. Listen, or send an audition, before calling audio done.
+- **The numbers are ElevenLabs text-to-speech in voice B's voice (owner, 2026-12-19):**
+  the Commons recordings re-voiced by speech-to-speech sounded "truly abysmal". Amateur
+  recordings by several speakers, then speech-to-speech, then the WORLD child shift: each
+  step added its own artefacts. The owner first asked for Google Cloud TTS
+  (`tts_google.py`, kept, needs an API key), then: "just try harder with eleven labs".
+  Now `tts_eleven.py` makes the words from text with Jessica (voice B's base), and
+  `dub.py` gives them only the child shift. `render.py --voice b` on a numbers lesson
+  uses them. The override is for the numbers only: the letters stay Diyanet / voice B.
+- **A lone word drifts to the voice's own accent; a whole sentence does not.** Jessica
+  is an American voice: "Tien." on its own came out as "team" (Whisper language-ID:
+  English). Said as one count ("Eén. Twee. ... Twintig.") the take is Dutch (ID 0.92)
+  and every number is heard right; it is then cut per word at the gaps, using the
+  character timestamps of `/with-timestamps` (every cut 57+ dB below peak, so pure
+  silence). Turkish: turbo v2.5 with `language_code: tr` (ID 0.98). `previous_text` is
+  not billed; turbo costs about half a credit a character, eleven_v3 several.
+- **Judge accent with Whisper's language-ID over a whole utterance**, not on one word:
+  on a lone word it is noise (the native Commons "één" scored English too). And a
+  Whisper score is not a listening test: "17/20 match" went out as a sound the owner
+  could not stand.
 - **Whisper is a weak judge of a lone Turkish word**, even in the original: it heard
   ToprakM's "dört" as "Tövbe" and "beş" as "Teşekkürler". So a low score on a tr
   number (1, 4, 7, 8, 12, 15 in voice B) means "listen to it", not "it is wrong".
