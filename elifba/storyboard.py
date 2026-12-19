@@ -387,6 +387,61 @@ def harekeli_items() -> List[Dict]:
     return items + words
 
 
+def yazilis_items() -> List[Dict]:
+    """Paper ders 3 (owner, 2026-12-19: "gewoon de schrijfvolgorde, simpele woorden"):
+    the brush writes a short word as a hand would, right to left, the body first,
+    then its dots, then the harakat; then the word is said, a pause, said again.
+    The words are ders 4's (three fetha syllables, Diyanet's recordings), once each."""
+    seen, items = set(), []
+    for w in okuma_items():
+        if w["text"] in seen:
+            continue
+        seen.add(w["text"])
+        items.append({"text": w["text"], "letter": w["letter"], "sound": w["sound"],
+                      "mark": HARAKAT_COLORS["fetha"]})
+    return items
+
+
+#: The numbers videos (owner, 2026-12-19): 1 to 20 in Dutch, Turkish and English, in the
+#: paper style and voice B. Human recordings from Wikimedia Commons (fetch_numbers.py),
+#: credited per file in data/numbers_sources.json.
+NUMBER_LESSONS = {
+    "getallen": {"language": "nl", "heading": "Getallen", "subtitle": "1 tot 20", "cheer": "Goed zo!"},
+    "sayilar": {"language": "tr", "heading": "Sayılar", "subtitle": "1'den 20'ye", "cheer": "Aferin!"},
+    "numbers": {"language": "en", "heading": "Numbers", "subtitle": "1 to 20", "cheer": "Well done!"},
+}
+
+
+def number_items(lang: str) -> List[Dict]:
+    """1 to 20: the numeral, then one dot per unit in a ten-frame; from 11 on the first
+    ten-frame arrives full and only the units are dotted."""
+    folder = AUDIO / "numbers" / lang
+    items = []
+    for n in range(1, 21):
+        sound = next(folder.glob(f"{n}.*"), folder / f"{n}.wav")
+        items.append({"text": str(n), "count": n, "pre": 10 if n > 10 else 0, "sound": sound,
+                      "color": PALETTE[(n - 1) % len(PALETTE)]})
+    return items
+
+
+#: after a number's second hearing: shorter than a letter's, so 1 to 20 fits in five minutes
+NUMBER_AFTER = 0.5
+
+
+def number_segment(s: Script, item: Dict, number: int) -> None:
+    """The numeral is painted, its dots dabbed; then it is said, a pause, said again."""
+    scene = s.open_scene("letter", text=item["text"], color=item["color"], rim=item["color"], mark=None,
+                         heavy=False, number=number, count=item["count"], pre=item["pre"])
+    natural = paint_seconds(item["text"])
+    scene["paint"] = [round(s.t + BRUSH_LEAD, 3), round(s.t + BRUSH_LEAD + natural, 3)]
+    s.wait(BRUSH_LEAD + paint_until_last(item["text"]) + SETTLE)
+    s.play(item["sound"], target="letter")
+    s.wait(SANDWICH_PAUSE)
+    s.play(item["sound"], target="letter")
+    s.wait(NUMBER_AFTER)
+    s.close_scene(scene)
+
+
 #: number, items, subtitle on the title card, whether the cards show a coloured hareke
 LESSONS = {
     "harfler": (1, harfler_items, "Harfler", False),
@@ -397,6 +452,13 @@ LESSONS = {
     "karisik_hareke": ("3b", karisik_hareke_items, "Karışık Harekeler", True),
     "harekeli": (5, harekeli_items, "Harekelerle Okuyalım", True),
     "fetha": (2, fetha_items, "Fetha", True),
+    # the paper series (owner, 2026-12-19): ders 1 and 2 in two parts each, ders 3 words
+    "harfler_1": ("1", lambda: harfler_items()[:14], "Harfler 1", False),
+    "harfler_2": ("1", lambda: harfler_items()[14:], "Harfler 2", False),
+    "karisik_1": ("2", lambda: karisik_items()[:14], "Karışık Harfler 1", False),
+    "karisik_2": ("2", lambda: karisik_items()[14:], "Karışık Harfler 2", False),
+    "yazilis": ("3", yazilis_items, "Kelime Yazalım", True),
+    **{k: ("", (lambda lang=v["language"]: number_items(lang)), v["subtitle"], False) for k, v in NUMBER_LESSONS.items()},
 }
 
 
@@ -517,16 +579,18 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
     number, make, subtitle, marked = LESSONS[lesson]
     paper = style == "paper"
     items = make()
-    if paper and fit and items and items[0].get("quiz"):
+    numbers = NUMBER_LESSONS.get(lesson)
+    if paper and fit and items and not numbers and not any(k in items[0] for k in ("syllables", "forms", "words")):
         # slow writing takes time: as many letters as fit in the lesson's limit
         # the besmele, title and "Aferin!" sheets arrive painted (engine: PREPAINTED)
         budget = LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS) - (0.6 + duration(BESMELE) + 1.0) - 3.4 - 6.5 - 1.0
         # keep the harakat balanced and no alphabet neighbours side by side
+        quiz = bool(items[0].get("quiz"))
         kept, used, pool = [], 0.0, list(items)
         while pool:
             counts = {h: sum(k.get("hareke") == h for k in kept) for h in ("fetha", "kesra", "damme")}
             def fits(it):
-                if kept and abs(JE.index(kept[-1]["letter"]) - JE.index(it["letter"])) <= 1:
+                if quiz and kept and abs(JE.index(kept[-1]["letter"]) - JE.index(it["letter"])) <= 1:
                     return False
                 return "hareke" not in it or counts[it["hareke"]] <= min(counts.values())
             nxt = next((it for it in pool if fits(it)), None)
@@ -553,7 +617,7 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
     s.wait(1.0)
     s.close_scene(scene)
 
-    scene = s.open_scene("title", subtitle=subtitle)
+    scene = s.open_scene("title", subtitle=subtitle, **({"heading": numbers["heading"]} if numbers else {}))
     s.wait(3.4)
     s.close_scene(scene)
 
@@ -562,10 +626,12 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
         if named:
             if "chapter" in item:
                 s.chapters.append({"t": round(s.t, 3), "title": item["chapter"]})
-        elif i % CHAPTER_EVERY == 0:
-            last = items[min(i + CHAPTER_EVERY, len(items)) - 1]
+        elif i % (5 if numbers else CHAPTER_EVERY) == 0:
+            last = items[min(i + (5 if numbers else CHAPTER_EVERY), len(items)) - 1]
             s.chapters.append({"t": round(s.t, 3), "title": f"{item['text']} – {last['text']}"})
-        if "syllables" in item:
+        if numbers:
+            number_segment(s, item, i)
+        elif "syllables" in item:
             build_segment(s, item, i)
         elif "words" in item:
             words_segment(s, item, i)
@@ -576,8 +642,8 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
 
     # the closing five seconds stay inside the last chapter: YouTube wants 10 s or more each
     scene = s.open_scene("outro", texts=[it["text"] for it in items],
-                         colors=[INK if marked else color_of(it["letter"]) for it in items],
-                         rims=[color_of(it["letter"]) for it in items],
+                         colors=[it["color"] if numbers else INK if marked else color_of(it["letter"]) for it in items],
+                         rims=[it["color"] if numbers else color_of(it["letter"]) for it in items],
                          mark=MARK_COLOR if marked and "forms" not in items[0] else None,
                          triples=[[{"text": f["text"], "mark": HARAKAT_COLORS[f["hareke"]]} for f in it["forms"]]
                                   for it in items[:4]] if "forms" in items[0] else None,
@@ -585,6 +651,8 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
                          picks=[{"text": it["text"], "mark": it["mark"]} for it in items[:3]]
                          if "hareke" in items[0] else None,
                          build=_thumb_word(items))
+    if numbers:
+        scene["cheer"] = numbers["cheer"]
     s.wait(6.5)                # night falls, lanterns rise, "Aferin!"
     s.close_scene(scene)
 
@@ -595,6 +663,7 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
         scene["example"] = {"letter": ex["letter"], "words": [w["text"] for w in ex["words"]],
                             "rim": color_of(ex["letter"]), "color": INK}
     return {"lesson": lesson, "number": number, "subtitle": subtitle, "thumb_heading": thumb_heading, "style": style,
+            "language": numbers["language"] if numbers else "ar",
             "max_seconds": LESSON_MAX_SECONDS.get(lesson, MAX_SECONDS),
             "items": [it["text"] for it in items],
             "duration": round(s.t, 3), "scenes": s.scenes, "audio": s.audio, "beats": s.beats,

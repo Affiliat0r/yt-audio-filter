@@ -716,7 +716,14 @@
       if (byX) info.sort((a, b) => (ltr ? a.cx - b.cx : b.cx - a.cx));
       else info.sort((a, b) => ((b.n > big * 0.3) - (a.n > big * 0.3)) || (b.cx - a.cx) || (a.cy - b.cy));
       for (const c of info) {
-        const path = smoothPath(trace(thin(c.px, mk.w, mk.h), d, mk.w, ltr));
+        let path = smoothPath(trace(thin(c.px, mk.w, mk.h), d, mk.w, ltr));
+        if (!path.length) {
+          // a small dot can thin away to nothing (ث's top dot in a word did, and was never
+          // painted): one dab at its thickest point
+          let best = c.px[0];
+          for (const j of c.px) if (d[j] > d[best]) best = j;
+          path = [[(best % mk.w) / PLAN_SCALE, ((best / mk.w) | 0) / PLAN_SCALE, d[best] / PLAN_SCALE, 0]];   // sprite pixels, as trace() gives
+        }
         if (path.length) strokes.push({ kind: c.n > big * 0.3 ? kind : (kind === "body" ? "dot" : kind), path });
       }
     };
@@ -1529,10 +1536,52 @@
   }
   // what each scene paints: pieces of text, each with its font, colours and place
   const BESMELE_TEXT = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيمِ";
+  // ---- numbers (owner, 2026-12-19): the numeral, then one dot per unit in a pencilled
+  // ten-frame, two rows of five; from 11 on, the first ten-frame arrives full
+  const TF = { S: 92, r: 31, y1: 64, y2: 268 };            // slot pitch, dot radius, each frame's top row (from cy)
+  function tenFrameSlots(frame) {
+    const out = [];
+    for (let row = 0; row < 2; row++) for (let col = 0; col < 5; col++)
+      out.push({ x: SHEET.cx + (col - 2) * TF.S, y: SHEET.cy + (frame ? TF.y2 : TF.y1) + row * TF.S });
+    return out;
+  }
+  /** A sprite whose shape is a set of circles, not text (chanMask draws the circles). */
+  function dotSprite(circles, key) {
+    const pad = 28, x0 = Math.min(...circles.map((c) => c.x - c.r)) - pad, y0 = Math.min(...circles.map((c) => c.y - c.r)) - pad;
+    const x1 = Math.max(...circles.map((c) => c.x + c.r)) + pad, y1 = Math.max(...circles.map((c) => c.y + c.r)) + pad;
+    const c = document.createElement("canvas"); c.width = Math.ceil(x1 - x0); c.height = Math.ceil(y1 - y0);
+    const shape = circles.map((q) => ({ x: q.x - x0, y: q.y - y0, r: q.r }));
+    return { sp: { c, ax: c.width / 2, ay: c.height / 2, inkW: c.width, inkH: c.height, text: `dots:${key}`, font: "dots",
+                   markless: null, dir: "ltr", ox: 0, oy: 0, depth: 0, shape },
+             x: x0 + c.width / 2, y: y0 + c.height / 2 };
+  }
+  function numberPieces(sc) {
+    const col = sc.rim, out = [];
+    const sp = clay(sc.text, { font: "900 300px Nunito", color: col, depth: 0 });
+    out.push({ sp, body: col, mark: null, x: SHEET.cx, y: SHEET.cy - 205, byX: true });
+    const pre = sc.pre || 0, fresh = sc.count - pre;
+    const slots = (frame, n) => tenFrameSlots(frame).slice(0, n).map((q) => ({ ...q, r: TF.r }));
+    if (pre) {
+      const d = dotSprite(slots(0, pre), `${sc.text}|pre|${col}`);
+      out.push({ ...d, body: col, mark: null, byX: true, done: true,
+                 plan: [{ kind: "dot", path: d.sp.shape.map((q, i) => [q.x, q.y, q.r, i ? 1 : 0]), len: 0, t0: 0, t1: 1,
+                          _dabs: d.sp.shape.map((q) => ({ c: [q.x, q.y], rad: q.r })) }] });
+    }
+    if (fresh > 0) {
+      const d = dotSprite(slots(pre ? 1 : 0, fresh), `${sc.text}|new|${col}`);
+      // one dab after another, the brush hopping slot to slot: a hand dotting, 2.5 a second
+      out.push({ ...d, body: col, mark: null, byX: true,
+                 plan: [{ kind: "dot", path: d.sp.shape.map((q, i) => [q.x, q.y, q.r, i ? 1 : 0]), len: 0, t0: 0, t1: 1, dabTime: 0.4,
+                          _dabs: d.sp.shape.map((q) => ({ c: [q.x, q.y], rad: q.r })) }] });
+    }
+    return out;
+  }
   function piecesOf(sc) {
     if (sc._pieces) return sc._pieces;
     let out = [];
-    if (sc.type === "letter") {
+    if (sc.type === "letter" && sc.count) {
+      out = numberPieces(sc);
+    } else if (sc.type === "letter") {
       const mark = sc.mark ? DEEP[sc.mark] || sc.mark : null;
       const opts = { color: sc.mark ? WC_INK : sc.rim, mark: sc.mark, depth: 0 };
       let size = 560;                                 // one size for every letter: harakat all alike
@@ -1546,15 +1595,16 @@
       out = [{ sp: clay(BESMELE_TEXT, { font: "700 92px Scheherazade", color: "#5B3A1E", mark: "#5B3A1E", depth: 0 }), body: "#5B3A1E",
                mark: "#5B3A1E", x: SHEET.cx, y: SHEET.cy - 10, byX: true }];
     } else if (sc.type === "title") {
-      out = [{ sp: clay("Elif-Ba", { font: "900 200px Nunito", color: "#D9601F", depth: 0 }), body: "#D9601F", mark: null,
+      out = [{ sp: clay(sc.heading || "Elif-Ba", { font: "900 200px Nunito", color: "#D9601F", depth: 0 }), body: "#D9601F", mark: null,
                x: SHEET.cx, y: SHEET.cy - 70, byX: true },
-             { sp: clay(sc.subtitle, { font: "800 84px Nunito", color: "#6B4FB8", depth: 0 }), body: "#6B4FB8", mark: null,
+             // the numbers' "1 tot 20" larger and heavier: at 84 px the 1's flag melted into the paint and it read as a J
+             { sp: clay(sc.subtitle, { font: sc.heading ? "900 124px Nunito" : "800 84px Nunito", color: "#6B4FB8", depth: 0 }), body: "#6B4FB8", mark: null,
                x: SHEET.cx, y: SHEET.cy + 120, byX: true }];
     } else if (sc.type === "outro") {
-      out = [{ sp: clay("Aferin!", { font: "900 220px Nunito", color: "#C9401A", depth: 0 }), body: "#C9401A", mark: null,
+      out = [{ sp: clay(sc.cheer || "Aferin!", { font: "900 220px Nunito", color: "#C9401A", depth: 0 }), body: "#C9401A", mark: null,
                x: SHEET.cx, y: SHEET.cy, byX: true }];
     }
-    for (const pc of out) pc.plan = paintPlan(pc.sp, pc.byX);
+    for (const pc of out) if (!pc.plan) pc.plan = paintPlan(pc.sp, pc.byX);
     return (sc._pieces = out);
   }
   /** The brush's whole performance for one scene: a list of timed events. */
@@ -1608,10 +1658,29 @@
   function dabsOf(st) {
     if (st._dabs) return st._dabs;
     const pts = st.path, n = pts.length, rMax = Math.max(...pts.map((q) => q[2]));
-    const one = (lo, hi, c) => ({ c, rad: Math.max(...pts.slice(lo, hi).map((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) + q[2])) });
-    const twin = st.len > 1.2 * rMax && n >= 8;
-    const out = twin ? [one(0, n >> 1, pts[(n / 4) | 0]), one(n >> 1, n, pts[((3 * n) / 4) | 0])] : [one(0, n, pts[(n / 2) | 0])];
-    if (out.length === 2 && out[1].c[0] > out[0].c[0]) out.reverse();     // right to left
+    // k dots: the skeleton's points clustered around k centres (farthest-point start,
+    // then k-means), each dab as wide as its own points reach
+    const cluster = (k) => {
+      let cs = [[pts[(n / 2) | 0][0], pts[(n / 2) | 0][1]]];
+      while (cs.length < k) {
+        let best = pts[0], bd = -1;
+        for (const p of pts) {
+          const d = Math.min(...cs.map((c) => (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2));
+          if (d > bd) { bd = d; best = p; }
+        }
+        cs.push([best[0], best[1]]);
+      }
+      let lab = [];
+      for (let it = 0; it < 12; it++) {
+        lab = pts.map((p) => { let b = 0, bd = 1e18; cs.forEach((c, j) => { const d = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2; if (d < bd) { bd = d; b = j; } }); return b; });
+        cs = cs.map((c, j) => { const m = pts.filter((_, i) => lab[i] === j); return m.length ? [m.reduce((s, p) => s + p[0], 0) / m.length, m.reduce((s, p) => s + p[1], 0) / m.length] : c; });
+      }
+      return cs.map((c, j) => ({ c, rad: Math.max(...pts.filter((_, i) => lab[i] === j).map((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) + q[2])) }));
+    };
+    // one dot, or two when a pair touches at this size (ت's pair is one component; ث's
+    // third dot stays apart, and paintPlan keeps it even when it thins away)
+    const out = st.len > 1.2 * rMax && n >= 8 ? cluster(2) : cluster(1);
+    out.sort((a, b) => (b.c[0] - a.c[0]) || (a.c[1] - b.c[1]));          // right to left, top first
     return (st._dabs = out);
   }
   /** Pressed, not drawn: a dot or a touching pair. A long small part (the inner stroke
@@ -1638,6 +1707,7 @@
     };
     let first = true;
     pieces.forEach((pc, pi) => {
+      if (pc.done) return;                          // arrives painted (a full ten-frame)
       pc.plan.forEach((st, si) => {
         const col = st.kind === "mark" ? pc.mark : pc.body;
         if (col !== color || first) {
@@ -1657,7 +1727,7 @@
         const a = scr(dab ? dabs[0].c : path[0]);
         travel(hoverAt(a.x, a.y));
         ev.push({ type: dab ? "dab" : "stroke", piece: pi, stroke: si, color: col,
-                  dur: dab ? dabs.length * (TOUCH + LIFT + DAB_SECONDS) : TOUCH + LIFT + Math.max(0.5, run.len / STROKE_SPEED) });
+                  dur: dab ? dabs.length * (st.dabTime || TOUCH + LIFT + DAB_SECONDS) : TOUCH + LIFT + Math.max(0.5, run.len / STROKE_SPEED) });
         const b = scr(dab ? dabs[dabs.length - 1].c : path[path.length - 1]);
         pose = hoverAt(b.x, b.y);
       });
@@ -1923,7 +1993,8 @@
     g.direction = sp.dir; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff";
     g.lineJoin = "round"; g.lineWidth = 3;
     const draw = (font) => { g.font = font; g.fillText(sp.text, sp.ox, sp.oy); g.strokeText(sp.text, sp.ox, sp.oy); };
-    if (which === "body") draw(sp.markless || sp.font);
+    if (sp.shape) { for (const q of sp.shape) { g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.fill(); } }
+    else if (which === "body") draw(sp.markless || sp.font);
     else {
       draw(sp.font);
       g.globalCompositeOperation = "destination-out";
@@ -2041,7 +2112,9 @@
             sk.strokeStyle = `rgb(${v},${v},${v})`; sk.stroke();
           }
         }
-        dg.globalCompositeOperation = "lighter"; dg.globalAlpha = 0.86; dg.drawImage(S, 0, 0);
+        // strokes glaze where they cross; a dab does not, or the reach of one dot's dab
+        // darkens a crescent into the dot beside it (ث's top dot)
+        dg.globalCompositeOperation = isDab(st) ? "lighten" : "lighter"; dg.globalAlpha = 0.86; dg.drawImage(S, 0, 0);
       });
       if (!any) continue;
       dg.globalAlpha = 1;
@@ -2098,12 +2171,23 @@
   function drawSheetScene(g, sc, t, dx, finished) {
     g.save(); g.shadowColor = "rgba(40,20,5,0.45)"; g.shadowBlur = 26; g.shadowOffsetY = 12; g.shadowOffsetX = 6;
     g.drawImage(sheet(), SHEET.cx - SHEET.w / 2 + dx, SHEET.cy - SHEET.h / 2); g.restore();
+    if (sc.count) {                                   // the ten-frames, pencilled on the sheet
+      g.save(); g.strokeStyle = "rgba(70,70,80,0.42)"; g.lineWidth = 2.6; g.lineJoin = "round";
+      const r = rnd(7 + sc.count);
+      for (let f = 0; f < (sc.count > 10 ? 2 : 1); f++) for (const q of tenFrameSlots(f)) {
+        const h = TF.S / 2 - 7, j = () => (r() - 0.5) * 2.2;
+        g.beginPath(); g.moveTo(q.x - h + dx + j(), q.y - h + j()); g.lineTo(q.x + h + dx + j(), q.y - h + j());
+        g.lineTo(q.x + h + dx + j(), q.y + h + j()); g.lineTo(q.x - h + dx + j(), q.y + h + j()); g.closePath(); g.stroke();
+      }
+      g.restore();
+    }
     const pieces = piecesOf(sc);
     const at = finished ? { fr: pieces.map((pc) => pc.plan.map(() => 1)), wet: null, pose: null } : brushAt(sc, t);
     pieces.forEach((pc, pi) => {
-      if (!at.fr[pi].some((f) => f > 0)) return;
+      const fr = pc.done ? pc.plan.map(() => 1) : at.fr[pi];
+      if (!fr.some((f) => f > 0)) return;
       const sx0 = pc.x - pc.sp.ax, sy0 = pc.y - pc.sp.ay;
-      const layer = wcLayer(pc, at.fr[pi], at.wet ? at.wet[pi] : null, finished ? null : t, sx0, sy0);
+      const layer = wcLayer(pc, fr, pc.done || !at.wet ? null : at.wet[pi], finished || pc.done ? null : t, sx0, sy0);
       g.save(); g.globalCompositeOperation = "multiply"; g.drawImage(layer, sx0 + dx, sy0); g.restore();
     });
     return at;
@@ -2194,7 +2278,8 @@
   // for probes: one painted scene's brush events (type, natural seconds, start, end)
   window.__brushEvents = (i) => brushPlan(paperScenes[i]).ev.map((e) => ({ type: e.type, dur: +e.dur.toFixed(3), t0: +e.t0.toFixed(3), t1: +e.t1.toFixed(3) }));
   window.__pose = (t) => { const sc = sceneAt(t); if (!paperScenes.includes(sc)) return null;
-    const r = brushAt(sc, t); return { fr: r.fr, pose: r.pose, n: piecesOf(sc).map((pc) => pc.plan.map((st) => [st.kind, st.path.length, Math.round(st.len), st.path.filter((q) => q[3]).length])) }; };
+    const r = brushAt(sc, t); return { fr: r.fr, pose: r.pose, n: piecesOf(sc).map((pc) => pc.plan.map((st) => [st.kind, st.path.length, Math.round(st.len), st.path.filter((q) => q[3]).length,
+      isDab(st) ? dabsOf(st).map((dd) => +(dd.rad / Math.max(...st.path.map((q) => q[2]))).toFixed(2)) : null])) }; };
   window.__brushTimes = () => (PAPER ? paperScenes.map((sc) => {
     const { ev, end } = brushPlan(sc);
     const strokes = ev.filter((e) => e.type === "stroke" || e.type === "dab");

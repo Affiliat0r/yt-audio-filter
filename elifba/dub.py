@@ -100,12 +100,12 @@ MANIFEST = DUB_DIR / "manifest.json"
 _whisper = None
 
 
-def hear(path: Path) -> str:
+def hear(path: Path, language: str = "ar") -> str:
     global _whisper
     if _whisper is None:
         from faster_whisper import WhisperModel
         _whisper = WhisperModel("medium", device="cpu", compute_type="int8")
-    segs, _ = _whisper.transcribe(str(path), language="ar", beam_size=5)
+    segs, _ = _whisper.transcribe(str(path), language=language, beam_size=5)
     return " ".join(s.text.strip() for s in segs)
 
 
@@ -194,8 +194,23 @@ def _manifest() -> dict:
     return json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
 
 
-def dubbed(path: Path) -> Path:
-    """The voice-B version of a recording under ``elifba/``, made once and cached."""
+def word(text: str) -> str:
+    """A spoken word in a Latin-script language, for comparing what Whisper heard
+    (numbers: "Twaalf." and "twaalf" are the same word; "12" is too)."""
+    import re
+    return re.sub(r"[^0-9a-zà-ÿçğıöşü]", "", text.lower())
+
+
+def same(heard: str, heard_orig: str, language: str) -> bool:
+    if language == "ar":
+        return syllable(heard) == syllable(heard_orig)
+    return word(heard) == word(heard_orig)
+
+
+def dubbed(path: Path, language: str = "ar") -> Path:
+    """The voice-B version of a recording under ``elifba/``, made once and cached.
+    ``language`` is what Whisper listens for when it checks the new voice against the
+    original: Arabic for Diyanet, nl / tr / en for the numbers."""
     import json
     rel = path.resolve().relative_to(ROOT)
     out = (DUB_DIR / rel).with_suffix(".wav")
@@ -204,24 +219,26 @@ def dubbed(path: Path) -> Path:
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
     sts = out.with_suffix(".sts.mp3")
-    if not sts.exists():
-        speech_to_speech(path, sts)
+    # the batch version first; a clip converted on its own costs credits again (the free
+    # plan's 10,000 a month), so that is made only when the batch version fails
     sources = []
     batch = _batch_of(rel)
     if batch is not None and batch.exists():
         sources.append(("batch", batch))
     sources.append(("single", sts))
-    heard_orig = hear(path)
-    target = syllable(heard_orig)
+    heard_orig = hear(path, language)
     chosen = None
     for name, src in sources:
+        if name == "single" and not sts.exists():
+            speech_to_speech(path, sts)
         clean = out.with_suffix(f".{name}.clean.wav")
         trim(src, clean)
         for f0, fm in VARIANTS:
             childify(clean, out, target_f0=f0, formant=fm)
-            heard = hear(out)
-            if syllable(heard) == target or len(norm(heard_orig)) > 3:
-                chosen = {"source": name, "f0": f0, "formant": fm, "heard": heard, "match": syllable(heard) == target}
+            heard = hear(out, language)
+            ok = same(heard, heard_orig, language)
+            if ok or (language == "ar" and len(norm(heard_orig)) > 3):
+                chosen = {"source": name, "f0": f0, "formant": fm, "heard": heard, "match": ok}
                 break
         if chosen:
             break
@@ -230,7 +247,7 @@ def dubbed(path: Path) -> Path:
         clean = out.with_suffix(f".{name}.clean.wav")
         f0, fm = VARIANTS[-1]
         childify(clean, out, target_f0=f0, formant=fm)
-        chosen = {"source": name, "f0": f0, "formant": fm, "heard": hear(out), "match": False}
+        chosen = {"source": name, "f0": f0, "formant": fm, "heard": hear(out, language), "match": False}
     chosen["original_heard"] = heard_orig
     man[str(rel)] = chosen
     MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -239,9 +256,11 @@ def dubbed(path: Path) -> Path:
 
 def dub_timeline(timeline: dict) -> dict:
     """Point every clip of a timeline, the besmele included, at its voice-B version."""
+    language = timeline.get("language", "ar")
     batch_sts(sorted({a["path"] for a in timeline["audio"] if a["kind"] == "voice"}))
     for item in timeline["audio"]:
-        item["path"] = str(dubbed(ROOT / item["path"]).relative_to(ROOT)).replace("\\", "/")
+        lang = language if item["kind"] == "voice" else "ar"
+        item["path"] = str(dubbed(ROOT / item["path"], lang).relative_to(ROOT)).replace("\\", "/")
     return timeline
 
 
