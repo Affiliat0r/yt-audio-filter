@@ -10,6 +10,9 @@ dHash, because Toy Factory re-uploads the same episode under several titles.
     python scripts/render_police_unique.py balad_ala      # Al-Balad -> Al-A'la, 9:48
     python scripts/render_police_unique.py tariq_inshiqaq # At-Tariq -> Al-Inshiqaq, 7:59
 
+Published 2026-12-19 in the "Quran" playlist: GFpXyWSRHjQ (Balad -> A'la) and
+XWB_htmhzDw (Tariq -> Inshiqaq), each with a police-train frame as thumbnail.
+
 Audio: Othman Al-Haddad, cut from his full Juz Amma recitation (VYql3txo_vE) at the
 pauses between surahs, every join checked by transcription (see
 render_balad_ala.py and render_tariq_inshiqaq_snow.py for the cut points).
