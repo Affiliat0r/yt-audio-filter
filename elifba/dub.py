@@ -232,7 +232,7 @@ def dubbed(path: Path, language: str = "ar") -> Path:
     # the batch version first; a clip converted on its own costs credits again (the free
     # plan's 10,000 a month), so that is made only when the batch version fails
     sources = []
-    if rel.parts[1] == "numbers_tts":
+    if rel.parts[1] in ("numbers_tts", "arabic_tts"):
         # already Jessica's voice, made from the text (tts_eleven.py): only the child shift
         sources.append(("tts", path))
     else:
@@ -292,8 +292,10 @@ def dubbed(path: Path, language: str = "ar") -> Path:
 def dub_timeline(timeline: dict) -> dict:
     """Point every clip of a timeline, the besmele included, at its voice-B version."""
     language = timeline.get("language", "ar")
-    batch_sts(sorted({a["path"] for a in timeline["audio"] if a["kind"] == "voice" and "numbers_tts" not in a["path"]}))
+    batch_sts(sorted({a["path"] for a in timeline["audio"] if a["kind"] == "voice" and "_tts" not in a["path"]}))
     for item in timeline["audio"]:
+        if item["kind"] != "voice" and timeline.get("quran_human"):
+            continue                   # the besmele stays the reciter's own recording
         lang = language if item["kind"] == "voice" else "ar"
         item["path"] = str(dubbed(ROOT / item["path"], lang).relative_to(ROOT)).replace("\\", "/")
     return timeline

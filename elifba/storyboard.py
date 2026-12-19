@@ -107,8 +107,16 @@ AFTER_SECOND = 1.0  # after the second hearing, before the next sheet slides in
 WORD_GAP = 0.9      # after each spelled word (they are long already: 3.5-5 s)
 
 
+#: whose voice says the paper lessons' letters and words: "diyanet" (the recordings) or
+#: "tts" (Arabic text-to-speech, tts_arabic.py; owner, 2026-12-19). render.py sets it.
+ARABIC_VOICE = "diyanet"
+
+
 def name_sound(letter: str) -> Path:
-    """Diyanet's recording of the letter's name ("Elif", "Bâ", ...)."""
+    """The letter's name: Diyanet's recording ("Elif", "Bâ", ...) or the Arabic TTS one."""
+    if ARABIC_VOICE == "tts":
+        from elifba.tts_arabic import name_file
+        return name_file(letter)
     return AUDIO / "elifba" / "harfler" / "harfler" / f"btn_{JE.index(letter) + 1}.mp3"
 
 
@@ -402,7 +410,13 @@ def yazilis_items() -> List[Dict]:
         if w["text"] in seen or w["text"] in UNCLEAR_IN_VOICE_B:
             continue
         seen.add(w["text"])
-        items.append({"text": w["text"], "letter": w["letter"], "sound": w["sound"],
+        sound = w["sound"]
+        if ARABIC_VOICE == "tts":
+            from elifba.tts_arabic import word_file
+            sound = word_file(w["text"])
+            if sound is None:              # only the words that fit the lesson were voiced
+                break
+        items.append({"text": w["text"], "letter": w["letter"], "sound": sound,
                       "mark": HARAKAT_COLORS["fetha"]})
     return items
 

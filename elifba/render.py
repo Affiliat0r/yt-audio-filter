@@ -171,6 +171,10 @@ def chapters_text(timeline: dict) -> str:
     return "\n".join(lines)
 
 
+#: the paper lessons whose letters and words are Arabic text-to-speech (tts_arabic.py)
+TTS_LESSONS = {"harfler_1", "harfler_2", "karisik_1", "karisik_2", "yazilis"}
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -191,10 +195,13 @@ def main() -> None:
         storyboard.NUMBER_VOICE = "google"
     elif args.voice == "b" and args.lesson in storyboard.NUMBER_LESSONS:
         storyboard.NUMBER_VOICE = "tts"         # voice B from the text, not re-voiced Commons files
+    elif args.voice == "b" and args.style == "paper" and args.lesson in TTS_LESSONS:
+        storyboard.ARABIC_VOICE = "tts"         # owner, 2026-12-19: Arabic TTS, no more Diyanet s2s
 
     tl = episode(args.lesson, style=args.style)     # the paper style has its own timing (paint, then the silence)
     if args.voice == "b":
         from elifba.dub import dub_timeline
+        tl["quran_human"] = storyboard.ARABIC_VOICE == "tts"     # the besmele is not re-voiced
         dub_timeline(tl)
     if tl["duration"] > tl["max_seconds"]:
         raise SystemExit(f"{tl['duration']:.0f} s is over the {tl['max_seconds']} s limit")
