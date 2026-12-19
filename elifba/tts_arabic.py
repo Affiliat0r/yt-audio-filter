@@ -200,7 +200,12 @@ def slowed(src: Path, dst: Path, speed: float = WORD_SPEED, fs: int = 44100, vow
 
 #: owner, 2026-12-19: slowed down, the letters of a word "do not come out clearly"; say
 #: them one by one (اَ مَ رَ), "with a very small pause, so it seems one whole"
-SYLLABLE_GAP = 0.09
+#: owner, the same day, on 90 ms of silence: "too broken, not a smooth transition". A
+#: syllable cut at the next consonant still had its vowel sounding, so it stopped dead
+#: and the word fell apart. Now each vowel dies away over SYLLABLE_FADE, the way a voice
+#: lets go of a sound, and the next syllable follows after only SYLLABLE_GAP
+SYLLABLE_GAP = 0.025
+SYLLABLE_FADE = 0.07
 #: each syllable about this long, so the word has an even beat (a . ma . ra): cut out of
 #: a word, the middle syllable was 0.2 s and the last 0.7 s
 SYLLABLE_SECONDS = 0.42
@@ -212,7 +217,8 @@ HARAKAT = set("\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652")
 
 
 def syllables(k: int) -> tuple:
-    """Word ``k`` of the words take as its syllables, each slowed, joined by SYLLABLE_GAP.
+    """Word ``k`` of the words take as its syllables, each slowed, each vowel dying away
+    over SYLLABLE_FADE, the next following after SYLLABLE_GAP.
 
     The take is cut at the onset of every consonant after the first, from the
     character timestamps, each cut settled on the quietest 5 ms within 35 ms before
@@ -283,6 +289,9 @@ def syllables(k: int) -> tuple:
             y = np.concatenate([cons[:len(cons) - xf], y])
         else:
             y = np.concatenate([cons, y])
+        if a != cuts[-2]:                          # the last syllable dies away by itself
+            f = min(int(SYLLABLE_FADE * fs), len(y) // 3)
+            y[-f:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, f))
         syl.append(y)
     def level(y):                                   # loudness of the sounding part
         return 20 * np.log10(np.sqrt(np.mean(y[np.abs(y) > np.abs(y).max() * 0.05] ** 2)) + 1e-12)

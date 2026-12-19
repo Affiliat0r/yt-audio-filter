@@ -422,6 +422,12 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   Left as is: in voice B, Whisper hears ختم as خدم; it does so for the unshifted adult
   voice in a short context too (the take's ت is weak), and a +5 dB consonant boost did
   not change it, so the boost was not kept.
+  - Then "too broken, not a smooth transition" (owner, same day): 90 ms of silence was
+    too much, and worse, each syllable was cut where its vowel still sounded, so it
+    stopped dead. Now every vowel dies away over 70 ms (a raised cosine, the way a voice
+    lets go) and the next syllable follows 25 ms later: ~50 ms under -30 dB per joint,
+    most of it a stop's own closure. **Rule: separate syllables with a fade, not a gap.**
+    A pause a child should hear as one word is the vowel letting go, not silence.
 - **Writing order (owner, 2026-12-19: "the writing in arabic is from right to left.
   from top to bottom ... fetch real videos of arabic calligraphy and try to learn how
   it's done").** The order now comes from real hands: six handwriting videos read frame
