@@ -554,7 +554,9 @@ quota-units problem and retrying the same day does not help.
 plus Osman Şahin's besmele). Arabic TTS was tested and rejected (Whisper heard
 بَ بِ بُ as unrelated words); Turkish TTS prompts were removed at the owner's
 request. The owner chose Diyanet's audio knowing the rights question; credit
-Diyanet in the description.
+Diyanet in the description. Exceptions (owner, 2026-12-19): the paper ders 1-3
+(letter names, short words; `tts_arabic.py`) and the numbers (`tts_eleven.py`) are
+ElevenLabs text-to-speech in voice B; the besmele stays human.
 
 **The look (since 2026-11-15, after the owner found the card style "too dull"):**
 a soft 3D clay diorama at golden hour — an Ottoman tulip garden in layered
@@ -610,7 +612,10 @@ watercolour sheet on an artist's desk, each letter painted by a 3D brush
 pause, said again. Only letters are painted on screen, never in fast-forward; the
 besmele, title and "Aferin!" sheets arrive painted. `--range A,B` renders a preview
 slice. Rerun `python -m elifba.paint_times karisik_hareke` after changing the brush.
-See `docs/lessons-learned.md` Part II.
+**The brush writes in the order real hands do** (`STROKES` in engine.js, from
+`elifba/data/stroke_order.md`): stems top-down, ج's head from its left hook, ص's loop
+from the joint, body, then dots, then harakat. A new letter or word needs its own
+entry there. See `docs/lessons-learned.md` Part II.
 
 **Sound numbering is positional** (`btn_1..N` by tile order, with quirks such as
 the fetha lesson's thick rows skipping a number). `curriculum.py` ports the

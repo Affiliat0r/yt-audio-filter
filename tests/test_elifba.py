@@ -278,7 +278,7 @@ def test_paper_style_says_each_letter_pause_says_it_again_after_it_is_painted():
 
     ep = episode("karisik_hareke", style="paper")
     scenes = [s for s in ep["scenes"] if s["type"] == "letter"]
-    assert len(scenes) >= 15 and ep["duration"] <= MAX_SECONDS
+    assert len(scenes) >= 14 and ep["duration"] <= MAX_SECONDS
     for sc in scenes:
         said = [a for a in ep["audio"] if sc["start"] <= a["t"] < sc["end"]]
         assert len(said) == 2 and said[0]["path"] == said[1]["path"]
@@ -308,3 +308,20 @@ def test_script_cursor_advances_past_waits():
     s = Script()
     s.wait(1.5)
     assert s.t == 1.5
+
+
+def test_every_painted_letter_and_word_has_a_written_stroke_order(monkeypatch):
+    """The brush writes in the order real hands do (STROKES in engine.js, read off
+    handwriting videos): a geometric rule got ج, ص, ط and every joined word wrong."""
+    import re
+    from elifba import storyboard
+    js = (Path(__file__).parent.parent / "elifba" / "engine" / "engine.js").read_text(encoding="utf-8")
+    block = js[js.index("const STROKES = {"):js.index("const strokeKey")]
+    keys = set(re.findall(r'^\s+"([^"]+)": \[', block, re.M))
+    monkeypatch.setattr(storyboard, "ARABIC_VOICE", "tts")
+    texts = set()
+    for lesson in ("harfler_1", "harfler_2", "karisik_1", "karisik_2", "yazilis"):
+        texts |= {re.sub("[\u064B-\u0652\u0670]", "", sc["text"])
+                  for sc in episode(lesson, style="paper")["scenes"] if sc["type"] == "letter"}
+    assert len(texts) >= 28 + 10          # every letter, and the words that fit in five minutes
+    assert texts <= keys, sorted(texts - keys)

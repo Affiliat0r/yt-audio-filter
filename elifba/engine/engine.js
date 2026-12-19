@@ -695,7 +695,209 @@
     }
     return out;
   }
-  const planCache = {};
+  /** Arabic is written right to left and top to bottom (owner, 2026-12-19). The skeleton
+   *  trace starts at an endpoint, and a loop has none: ف, ق, و, ه were written from the
+   *  tail into the loop, and an ascender reached last was painted upward. So:
+   *  1. a "lift" across a gap no wider than the stroke is no lift (the trace breaks at
+   *     every spur; the brush must not hop along one stroke);
+   *  2. each remaining stroke runs from its right/top end to its left/bottom end. */
+  function writeOrder(path) {
+    if (path.length < 2) return path;
+    // the trace's fragments (it lifts wherever the skeleton branches)
+    const frags = [];
+    for (const q of path) {
+      if (!frags.length || q[3]) frags.push([]);
+      frags[frags.length - 1].push(q.slice());
+    }
+    let top = Infinity, bot = -Infinity;
+    for (const q of path) { top = Math.min(top, q[1]); bot = Math.max(bot, q[1]); }
+    const tall = bot - top;
+    // 1. a mostly vertical fragment goes down, a mostly horizontal one goes left (a weighted
+    //    "right and high" score put د's corner, right of its top, before the top)
+    const backwards = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1];
+      return Math.abs(dy) > 0.6 * Math.abs(dx) ? dy < 0 : dx > 0; };
+    // 2. an ascender reached from the baseline (a joined final alif, سَا) ends a fragment
+    //    going straight up: split off and painted from its top down. A curved upturn
+    //    (ن's tip, ب's) is a flick at a stroke's end and stays.
+    const pieces = [];
+    for (const fr of frags) {
+      let k = fr.length - 1;
+      while (k > 0 && fr[k - 1][1] >= fr[k][1] - 0.5) k--;
+      const rise = fr[k][1] - fr[fr.length - 1][1], drift = Math.abs(fr[k][0] - fr[fr.length - 1][0]);
+      const parts = k > 2 && rise > 0.4 * tall && drift < 0.3 * rise ? [fr.slice(0, k + 1), fr.slice(k)] : [fr];
+      for (const pt of parts) {
+        const a = pt[0], b = pt[pt.length - 1];
+        pieces.push(Math.hypot(b[0] - a[0], b[1] - a[1]) > 4 && backwards(a, b) ? pt.slice().reverse() : pt);
+      }
+    }
+    // 3. one stroke where a fragment begins where the last one ended: no hop along a stroke
+    //    (the order of whole strokes in a letter or word comes from STROKES, not from here:
+    //    a geometric rule put ل's mid-stem first and broke every joined word)
+    const out = [];
+    for (const pc of pieces) {
+      const prev = out[out.length - 1];
+      const joined = prev && Math.hypot(pc[0][0] - prev[0], pc[0][1] - prev[1]) <= 2.2 * Math.max(pc[0][2], prev[2]) + 6;
+      pc.forEach((q, i) => out.push([q[0], q[1], q[2], i === 0 && out.length && !joined ? 1 : 0]));
+    }
+    return out;
+  }
+  /** How each letter and each word of ders 3 is written, read off real hands writing
+   *  Naskh (elifba/data/stroke_order.md; owner, 2026-12-19: "from right to left, from top
+   *  to bottom ... learn how it's done"). A text is a list of strokes, each a list of
+   *  waypoints on a 0..10 grid over the bounding box of its body (dots left out): the
+   *  brush follows the letter's own skeleton from one waypoint to the next, and lifts
+   *  between strokes. A waypoint repeated after a spur (a tooth, ج's head) goes out and
+   *  back. The rules in it: every stem is drawn top-down (inside a word the pen lifts at
+   *  the baseline, draws the ascender from its top, and carries on from its foot); ج ح خ
+   *  start their head at its left hook, run right, and turn sharply down into the bowl;
+   *  the loop of ص ض ط ظ starts at the joint and runs clockwise; the heads of ف ق و م
+   *  go counter-clockwise from their right side. Dots and harakat come after the body. */
+  const STROKES = {
+    "ا": [[[5, 0], [5, 10]]],
+    "ب": [[[9.7, 0.3], [9.6, 4], [5, 10], [0.5, 3]]],
+    "ت": [[[9.7, 0.5], [9.6, 5], [5, 10], [0.5, 3]]],
+    "ث": [[[9.7, 0.5], [9.6, 5], [5, 10], [0.5, 3]]],
+    "ج": [[[0.3, 1.1], [2.5, 0.4], [4.7, 0.6], [9, 0], [4.7, 0.6], [3, 2.3], [0.3, 6.5], [2, 9.5], [5, 10], [9.4, 9.3]]],
+    "ح": [[[0.3, 1.1], [2.5, 0.4], [5.2, 0.6], [9, 0], [5.2, 0.6], [3, 2.3], [0.3, 6.5], [2, 9.5], [5, 10], [9.4, 9.3]]],
+    "خ": [[[0.3, 1.1], [2.5, 0.4], [4.7, 0.6], [9, 0], [4.7, 0.6], [3, 2.3], [0.3, 6.5], [2, 9.5], [5, 10], [9.4, 9.3]]],
+    "د": [[[3.5, 0.3], [6.5, 2], [9.2, 6.5], [6, 9.6], [0, 10]]],
+    "ذ": [[[3.5, 0.3], [6.5, 2], [9.2, 6.5], [6, 9.6], [0, 10]]],
+    "ر": [[[8.3, 0], [9.3, 4], [6, 9.5], [0, 9]]],
+    "ز": [[[8.3, 0], [9.3, 4], [6, 9.5], [0, 9]]],
+    "س": [[[9.6, 0], [10, 2], [9.2, 3.7], [8, 3.1], [8, 1.3], [8, 3.1], [5.8, 4.5], [5.5, 2.7], [5.6, 4.6], [5.4, 8], [2, 10], [0, 8], [0.6, 5]]],
+    "ش": [[[9.8, 0], [10, 3], [9.2, 3.9], [8.2, 3.3], [8.1, 1.5], [8.2, 3.3], [6, 4.6], [5.8, 2.5], [5.9, 4.7], [5, 8.5], [2, 10], [0, 8.5], [0.7, 5]]],
+    // the loop from its joint, clockwise; the notch under the joint and the tooth out and back
+    "ص": [[[6.4, 4.2], [7, 2], [9.5, 0.1], [10, 1.5], [8, 3.5], [6.4, 4.3], [5.8, 4.3], [5.7, 6.9], [5.8, 4.4], [5.2, 4.3], [4.6, 2.4], [4.7, 4.1], [5, 5.5], [4.8, 7.5], [2, 10], [0, 8], [0.7, 4.5]]],
+    "ض": [[[6.5, 4.2], [7, 2.3], [9.3, 0], [10, 1.5], [8, 3.5], [6.5, 4.3], [5.8, 4.3], [5.7, 7], [5.8, 4.4], [5.1, 4.4], [4.6, 2.6], [4.7, 4.2], [4.9, 5.5], [4.7, 8], [2, 10], [0, 8], [0.7, 4.5]]],
+    // isolated ط ظ: the loop first, then the stem from its top (both hands did so)
+    "ط": [[[4.6, 7.8], [7, 6], [9.6, 6], [10, 7.5], [7, 9.5], [4.4, 10], [0, 9.2]], [[4.3, 0], [4.4, 9.9]]],
+    "ظ": [[[4.6, 7.8], [7, 6], [9.6, 6], [10, 7.5], [7, 9.5], [4.4, 10], [0, 9.2]], [[4.3, 0], [4.4, 9.9]]],
+    "ع": [[[4.3, 0.3], [3, 0], [1.2, 1], [1, 2.5], [2.8, 3], [7, 1.5], [2.8, 3], [0.3, 7], [2, 9.5], [5, 10], [10, 9.3]]],
+    "غ": [[[4.3, 0.3], [3, 0], [1.2, 1], [1, 2.5], [2.8, 3], [7, 1.5], [2.8, 3], [0.3, 7], [2, 9.5], [5, 10], [10, 9.3]]],
+    "ف": [[[9.2, 2.3], [8.6, 0.8], [7.6, 1.8], [8, 3.2], [9.3, 3.3], [9.7, 5.5], [5, 10], [0.4, 8], [0.7, 4.7]]],
+    "ق": [[[9.1, 2.2], [8.6, 0.3], [6.6, 1.2], [7, 3.3], [9.1, 3], [9.8, 5], [7, 9.5], [4, 10], [0.3, 7], [1.2, 2]]],
+    "ك": [[[8.6, 0.2], [9.4, 4], [9.2, 9.2], [5, 10], [0.6, 10], [0.2, 8]], [[5, 3.7], [3.6, 5.2], [5.2, 6], [5, 7.1], [2.3, 7.1]]],
+    "ل": [[[8.7, 0], [9.1, 5], [8.6, 9], [5, 10], [2, 9.5], [0.4, 7.5], [0.8, 5.3]]],
+    // this face's م has an open head: its top from the right over to the left, then its
+    // underside right to left into the tail
+    "م": [[[10, 2], [9, 0.3], [5, 0], [1, 1]], [[10, 2], [3, 2.5], [0.3, 4], [3, 10]]],
+    "ن": [[[8.3, 0], [9, 5], [8, 9], [5, 10], [0.5, 7], [1, 3.6]]],
+    // ھـ: the right eye from the top, clockwise; the left side from the top into the
+    // joining stroke; the middle stroke top-down
+    "هـ": [[[5.8, 0], [7.5, 2.3], [9.8, 6], [8.5, 9], [6.2, 7.6], [4.7, 7.6]], [[5.8, 0], [4.3, 2.5], [4, 5], [4.7, 7.6], [0, 10]], [[7.5, 2.3], [6.2, 7.6]]],
+    "و": [[[9, 2], [8.3, 0.1], [6.6, 1], [7, 2.7], [9.1, 3], [9.4, 5], [7, 9], [3, 10], [0, 9.3]]],
+    "ى": [[[10, 0.2], [9.4, 0.8], [7, 2], [6.2, 4.5], [8, 5.8], [9.5, 7.5], [8, 9.2], [4, 10], [0.3, 8], [1, 3]]],
+    // ders 3 words (Diyanet's spelling; harakat stripped)
+    "امر": [[[9.7, 0], [9.8, 7]],
+            [[7.6, 4.8], [7.3, 3.8], [6.4, 4.4], [6.3, 5.5], [7.3, 5.7], [7.6, 4.8], [6.3, 5.5], [5, 6.2], [3.8, 6.4], [3.4, 5.4], [3.8, 6.4], [3.6, 8], [2, 9.8], [0, 9.8]]],
+    "سال": [[[9.8, 4.5], [9.9, 6.6], [9.4, 7.5], [9, 7], [8.9, 5.5], [9, 7], [7.6, 7.9], [7.1, 7.3], [7.2, 6.2], [7.1, 7.4], [6, 8], [5.1, 7.6]],
+            [[4.9, 0.6], [4.85, 2], [5, 7.6]],
+            [[2.4, 0], [2.9, 5], [2.8, 8.8], [1.2, 10], [0, 9], [0.4, 6.1]]],
+    "بعث": [[[9.8, 0], [9.9, 4], [8.6, 8.5], [7.6, 6], [7.4, 5], [7.4, 3.2], [7.4, 5], [6.3, 7.8], [5.2, 7.3], [4.3, 8], [2, 10], [0.1, 6], [0.3, 1.2]]],
+    "سكت": [[[9.9, 5.3], [10, 7.5], [9.6, 8.6], [9.2, 8], [9.2, 6.8], [9.2, 8], [8.6, 9], [8.1, 8.6], [8.1, 7.3], [8.1, 8.6], [7, 9.4], [5.8, 7]],
+            [[6.9, 0], [4.6, 3.8], [4.7, 4.8], [5.8, 7], [4.8, 9.4], [3.5, 9.1], [2, 9.7], [0.9, 10], [0, 8.8], [0.3, 6.2]]],
+    "بدا": [[[9.5, 4.5], [9.6, 6.2], [9.8, 7.2], [9, 9], [8, 9.3], [6.1, 7.3]],
+            [[5.9, 2.7], [6.1, 7.3], [5, 8.6], [3.5, 9.2], [2.6, 9], [2.6, 7.5]],
+            [[0.3, 0], [0.5, 10]]],
+    "فتح": [[[9.6, 1.3], [9.2, 0.1], [8.5, 1.2], [9, 1.9], [9.8, 1.8], [10, 3], [9.4, 4], [8, 4.2], [7.1, 3.6], [7.1, 2.6], [7.1, 3.6], [5, 4.2], [3.7, 4], [3.4, 2.1], [4.7, 1.4]],
+            [[0.2, 2.3], [1.5, 1.8], [3.2, 2], [2.5, 2.1], [2.1, 3], [1, 4.5], [0, 7], [1, 9], [3, 10], [5.2, 9.4]]],
+    "ختم": [[[6, 0.8], [7, 0], [8.2, 1], [10, 1], [8.2, 1], [6.5, 3], [4.9, 2.8], [4.8, 2.1], [4.9, 2.9], [3.5, 3.2], [1.5, 3], [1.6, 5], [1.5, 3], [0.4, 3.2], [0, 4.5], [0.3, 10]]],
+    "عدد": [[[9.5, 2.8], [8.5, 2], [7.5, 2.6], [7.2, 4.5], [7.8, 7.6], [10, 5.5], [7.8, 7.6], [6.5, 9.6], [5.3, 8.7]],
+            [[5.15, 0], [5.3, 7.6], [4.5, 9.5], [3.2, 9.3], [3, 7.5]],
+            [[0.7, 3.6], [1.5, 4.5], [1.8, 7], [1, 9.5], [0, 9.7]]],
+    "جعل": [[[6.5, 4.4], [7.5, 3.8], [8.4, 4.6], [10, 4.6], [8.4, 4.6], [6.5, 6.5], [4.9, 5], [4.9, 4.3], [4.9, 5], [3.5, 6.4], [2.6, 5.9]],
+            [[2.5, 0], [2.6, 6], [2.5, 8.5], [1.2, 10], [0, 8.5], [0.4, 6.7]]],
+    "مثل": [[[10, 4.8], [9.8, 4], [9.3, 4.3], [9.1, 5.1], [9.8, 5.6], [10, 4.8], [9.1, 5.2], [7.5, 6.2], [6.6, 5.9], [6.7, 5], [6.6, 5.9], [5, 6.3], [3.7, 5.8]],
+            [[3.5, 0], [3.6, 5.8], [3.7, 8.5], [1.5, 10], [0, 9], [0.5, 6.7]]],
+    "حذر": [[[6.5, 3.1], [7.5, 2.5], [8.5, 3.3], [10, 3.3], [8.5, 3.3], [6.5, 5.6], [5.3, 4.4]],
+            [[5.2, 0], [5.3, 4.4], [4.2, 5.6], [3.5, 5.5], [3.4, 4.3]],
+            [[2, 3.3], [2.3, 5], [2.4, 7], [1.5, 9.5], [1, 10], [0, 9.6]]],
+    "شجر": [[[9.9, 0], [10, 3], [9.5, 3.6], [9, 3.2], [9, 1.5], [9, 3.2], [8, 4.3], [7.75, 3.3], [7.7, 4.4], [6, 4.6], [5.3, 4.5], [5.3, 1.8], [6.3, 1.6]],
+            [[2.9, 1.5], [3.6, 1], [4.6, 1.8], [5.3, 1.8], [4.6, 1.85], [3.5, 3.3], [2.2, 4.6], [2, 3.6], [2.2, 4.6], [1.5, 8.5], [0.8, 10], [0, 9.9]]],
+    "عبد": [[[9.3, 2.5], [8.3, 1.4], [7.3, 2.3], [6.9, 4.5], [7.6, 7.8], [10, 5], [7.6, 7.8], [6, 9.8], [5.2, 9], [5.3, 7], [5.2, 9], [4, 9.9], [2.6, 7.2]],
+            [[2.4, 0], [2.5, 7.2], [1.8, 9], [0.6, 10], [0, 9.5], [0, 7]]],
+  };
+  const strokeKey = (text) => text.replace(/[ً-ْٰ]/g, "");
+  /** STROKES made into pen paths on one mask: each waypoint snapped to the body's skeleton,
+   *  the skeleton followed between them (shortest way, 8-neighbours), a lift where the
+   *  next waypoint lies on another piece. Whatever the waypoints miss is reported, and
+   *  traced after them, so no part of a letter is left unpainted. */
+  function specStrokes(spec, comps, mk, d) {
+    const w = mk.w, skel = new Set();
+    for (const c of comps) for (const j of thin(c.px, w, mk.h)) skel.add(j);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const j of skel) { const x = j % w, y = (j / w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const all = [...skel];
+    const snap = ([gx, gy]) => { const X = x0 + (x1 - x0) * gx / 10, Y = y0 + (y1 - y0) * gy / 10;
+      let best = all[0], bd = 1e18;
+      for (const j of all) { const dd = (j % w - X) ** 2 + (((j / w) | 0) - Y) ** 2; if (dd < bd) { bd = dd; best = j; } }
+      return best; };
+    const route = (a, b) => {                       // breadth-first along the skeleton
+      if (a === b) return [a];
+      const prev = new Map([[a, -1]]), q = [a];
+      for (let h = 0; h < q.length; h++) {
+        const j = q[h], x = j % w, y = (j / w) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const k = (y + dy) * w + (x + dx);
+          if ((dx || dy) && skel.has(k) && !prev.has(k)) {
+            prev.set(k, j);
+            if (k === b) { const out = [k]; let p = j; while (p !== -1) { out.push(p); p = prev.get(p); } return out.reverse(); }
+            q.push(k);
+          }
+        }
+      }
+      return null;
+    };
+    const P = (j, lift) => [(j % w) / PLAN_SCALE, ((j / w) | 0) / PLAN_SCALE, d[j] / PLAN_SCALE, lift];
+    const out = [], drawn = [];
+    for (const wps of spec) {
+      const path = [];
+      let cur = snap(wps[0]);
+      path.push(P(cur, 0)); drawn.push(cur);
+      for (const wp of wps.slice(1)) {
+        const nxt = snap(wp), r = route(cur, nxt);
+        if (r) for (const j of r.slice(1)) { path.push(P(j, 0)); drawn.push(j); }
+        else { path.push(P(nxt, 1)); drawn.push(nxt); }
+        cur = nxt;
+      }
+      out.push(smoothPath(path));
+    }
+    // the safety net: skeleton the waypoints never reached, painted after them
+    const near = (j) => { const x = j % w, y = (j / w) | 0;
+      return drawn.some((k) => (k % w - x) ** 2 + (((k / w) | 0) - y) ** 2 <= (1.3 * d[k] + 1) ** 2); };
+    const missed = all.filter((j) => !near(j));
+    if (missed.length >= 3) {
+      const extra = writeOrder(smoothPath(trace(missed, d, w)));
+      if (extra.length) out.push(extra);
+    }
+    out.missed = missed.length;
+    return out;
+  }
+  /** A fatha or kasra is one slanted bar, written in one stroke from its upper right to
+   *  its lower left (a qalam hand did so). Its skeleton breaks into fragments at the
+   *  bar's ends, and the trace lifted mid-bar: so a bar is drawn along its long axis.
+   *  Anything rounder (a damma, a sukun) is left to the trace. */
+  function barPath(px, d, w) {
+    let mx = 0, my = 0;
+    for (const j of px) { mx += j % w; my += (j / w) | 0; }
+    mx /= px.length; my /= px.length;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const j of px) { const dx = j % w - mx, dy = ((j / w) | 0) - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const tr = sxx + syy, det = sxx * syy - sxy * sxy, l1 = tr / 2 + Math.sqrt(tr * tr / 4 - det), l2 = tr / 2 - Math.sqrt(tr * tr / 4 - det);
+    if (l2 <= 0 || l1 / l2 < 6) return null;
+    let ux = sxy, uy = l1 - sxx; if (Math.abs(ux) + Math.abs(uy) < 1e-9) { ux = 1; uy = 0; }
+    const ul = Math.hypot(ux, uy); ux /= ul; uy /= ul;
+    if (ux > 0) { ux = -ux; uy = -uy; }             // pointing left: from the right end
+    let a = 1e9, b = -1e9;
+    for (const j of px) { const t = (j % w - mx) * ux + (((j / w) | 0) - my) * uy; a = Math.min(a, t); b = Math.max(b, t); }
+    const half = Math.sqrt(l2 / px.length) * 1.7, out = [];  // half the bar's thickness
+    for (let t = a + half; t <= b - half + 0.01; t += 1) {
+      const x = mx + ux * t, y = my + uy * t, j = Math.round(y) * w + Math.round(x);
+      out.push([x / PLAN_SCALE, y / PLAN_SCALE, Math.max(half, d[j] || 0) / PLAN_SCALE, 0]);
+    }
+    return out.length >= 2 ? out : null;
+  }
+  const planCache = {}, plansMissed = {};
   /** The strokes of a sprite in writing order, with each stroke's share of the painting time. */
   function paintPlan(sp, byX = false) {
     const key = `${sp.text}|${sp.font}|${byX}`;
@@ -715,8 +917,30 @@
       // a word or line (byX) is written in reading order; a single letter body first, then its dots
       if (byX) info.sort((a, b) => (ltr ? a.cx - b.cx : b.cx - a.cx));
       else info.sort((a, b) => ((b.n > big * 0.3) - (a.n > big * 0.3)) || (b.cx - a.cx) || (a.cy - b.cy));
+      const spec = kind === "body" && !ltr && STROKES[strokeKey(sp.text)];
+      if (spec) {
+        // the body as the hand writes it, then the dots: in a word all of them after the
+        // skeleton, left to right on the pen's way back; in a letter top first, then left
+        // to right (two hands put ت's left dot first, ث's top dot first)
+        // the body: the big parts, and a long thin small one (ك's inner stroke); a dot,
+        // or a touching pair, thins to a stub
+        const isBody = (c) => c.n > big * 0.3 || (c.n > big * 0.1 && thin(c.px, mk.w, mk.h).length > 1.5 * Math.sqrt(c.n));
+        for (const c of info) c.body = isBody(c);
+        const body = info.filter((c) => c.body);
+        const ss = specStrokes(spec, body, mk, d);
+        plansMissed[sp.text] = ss.missed;
+        for (const path of ss) strokes.push({ kind: "body", path });
+        info.splice(0, info.length, ...info.filter((c) => !c.body));
+        for (const c of info) {
+          let xa = 1e9, xb = -1e9;
+          for (const j of c.px) { const x = j % mk.w; xa = Math.min(xa, x); xb = Math.max(xb, x); }
+          c.x0 = xa; c.x1 = xb;
+        }
+        info.sort((a, b) => (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0 ? a.cy - b.cy : a.cx - b.cx));
+      }
       for (const c of info) {
         let path = smoothPath(trace(thin(c.px, mk.w, mk.h), d, mk.w, ltr));
+        if (!ltr) path = kind === "mark" && barPath(c.px, d, mk.w) || writeOrder(path);
         if (!path.length) {
           // a small dot can thin away to nothing (ث's top dot in a word did, and was never
           // painted): one dab at its thickest point
@@ -1654,7 +1878,7 @@
     return (st._run = { main, cum, reveal, len: lens[mi], i0 });
   }
   /** Where the brush presses for a dot component: once, or twice when two dots touch at
-   *  this size (ت's pair is one component): right one first, each with its own radius. */
+   *  this size (ت's pair is one component): left one first, each with its own radius. */
   function dabsOf(st) {
     if (st._dabs) return st._dabs;
     const pts = st.path, n = pts.length, rMax = Math.max(...pts.map((q) => q[2]));
@@ -1680,7 +1904,8 @@
     // one dot, or two when a pair touches at this size (ت's pair is one component; ث's
     // third dot stays apart, and paintPlan keeps it even when it thins away)
     const out = st.len > 1.2 * rMax && n >= 8 ? cluster(2) : cluster(1);
-    out.sort((a, b) => (b.c[0] - a.c[0]) || (a.c[1] - b.c[1]));          // right to left, top first
+    // stacked: the top one first; side by side: the left one first (two hands did so)
+    out.sort((a, b) => (Math.abs(a.c[1] - b.c[1]) > Math.max(a.rad, b.rad) ? a.c[1] - b.c[1] : a.c[0] - b.c[0]));
     return (st._dabs = out);
   }
   /** Pressed, not drawn: a dot or a touching pair. A long small part (the inner stroke
@@ -2280,6 +2505,18 @@
   window.__pose = (t) => { const sc = sceneAt(t); if (!paperScenes.includes(sc)) return null;
     const r = brushAt(sc, t); return { fr: r.fr, pose: r.pose, n: piecesOf(sc).map((pc) => pc.plan.map((st) => [st.kind, st.path.length, Math.round(st.len), st.path.filter((q) => q[3]).length,
       isDab(st) ? dabsOf(st).map((dd) => +(dd.rad / Math.max(...st.path.map((q) => q[2]))).toFixed(2)) : null])) }; };
+  // for probes: each painted letter's strokes in writing order (sprite pixels; lift flag)
+  window.__plans = () => paperScenes.filter((sc) => sc.type === "letter").map((sc) => ({ text: sc.text,
+    pieces: piecesOf(sc).map((pc) => ({ w: pc.sp.c.width, h: pc.sp.c.height, img: pc.sp.c.toDataURL(),
+      strokes: (pc.plan || []).map((st) => ({ kind: st.kind,
+        path: st.path.filter((q, i) => i % 2 === 0 || q[3] || i === st.path.length - 1).map((q) => [Math.round(q[0]), Math.round(q[1]), q[3] ? 1 : 0]) })),
+      missed: plansMissed[pc.sp.text] })) }));
+  window.__skel = () => paperScenes.filter((sc) => sc.type === "letter" && !sc.count).map((sc) => {
+    const pc = piecesOf(sc)[0], sp = pc.sp, mk = maskOf(sp, sp.markless || sp.font);
+    const comps = components(mk.m, mk.w, mk.h).filter((px) => px.length >= 4);
+    return { text: sc.text, w: mk.w, h: mk.h, img: sp.c.toDataURL(), scale: PLAN_SCALE,
+      comps: comps.map((px) => ({ n: px.length, skel: thin(px, mk.w, mk.h) })) };
+  });
   window.__brushTimes = () => (PAPER ? paperScenes.map((sc) => {
     const { ev, end } = brushPlan(sc);
     const strokes = ev.filter((e) => e.type === "stroke" || e.type === "dab");

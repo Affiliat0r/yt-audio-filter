@@ -55,6 +55,8 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - **Only human recitation and recordings.** Arabic TTS was tested and rejected
   (Whisper heard بَ بِ بُ as unrelated words); Turkish TTS prompts were removed at
   the owner's request. No music, no sound effects. Credit the source (Diyanet).
+  The owner's exceptions, 2026-12-19: the numbers and the paper ders 1-3 (letter
+  names and short words) are text-to-speech. Quran and the besmele stay human.
 - **Nothing a viewer could misread as part of a letter.** Toddler-perspective
   reviews found: a bar beside alif read as a second alif; badges beside dots
   read as extra dots; a pen under a letter read as a kasra; a ring above a
@@ -380,6 +382,36 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   hears "twee" as "TV" in the original). Words voice B still garbles are left out of
   the lesson (`UNCLEAR_IN_VOICE_B`). The batch conversion is tried first: a single
   conversion costs credits again (free plan: 10,000 a month).
+- **Paper ders 1-3 are Arabic text-to-speech (owner, 2026-12-19: "dont want the diyanet
+  s2s anymore. just do (arabic) text to speech").** `tts_arabic.py`: ElevenLabs turbo
+  v2.5 with `language_code: ar`, the letter *names* (ألف, باء ...) and the words of
+  ders 3, each set said as one take and cut at the quietest 10 ms of every gap (every
+  cut 70+ dB below peak; the gap midpoints were only 30-41 dB down). Whisper: the names
+  take ID ar 0.98, all 15 words exact. The 2026-09 rejection still holds for what it
+  was about: a lone haraka syllable (بَ بِ بُ), which TTS cannot say, so ders 3b stays
+  voice B. The besmele stays Osman Şahin's human recording (`quran_human`).
+- **Writing order (owner, 2026-12-19: "the writing in arabic is from right to left.
+  from top to bottom ... fetch real videos of arabic calligraphy and try to learn how
+  it's done").** The order now comes from real hands: six handwriting videos read frame
+  by frame (`elifba/data/stroke_order.md`, sources and confidence per letter), written
+  into the engine as `STROKES`. Each letter and each ders-3 word is a list of strokes,
+  each a few waypoints on a 0-10 grid over the body's box; the brush follows the
+  glyph's own skeleton between them (breadth-first), and whatever they miss is traced
+  after them (`missed` in `window.__plans()`, 0 for all 41). What the hands do that a
+  "start at the top right" rule gets wrong:
+  - every stem top-down; inside a word the pen lifts at the baseline, draws the
+    ascender (ل, final ا, the tall د of عد/حذ/بد, ك's slant) from its top and carries on;
+  - ج ح خ start the head at its left hook, run right, turn sharply down into the bowl;
+  - the loop of ص ض ط ظ starts at the joint, clockwise; isolated ط ظ loop then stem;
+  - ف ق و (and م's head) counter-clockwise from the right side, then the tail;
+  - body first; in a word all dots after the skeleton, left to right (the pen's way
+    back); in a letter the top dot first, then left to right (ت: left dot first);
+    harakat last, each fatha one stroke upper-right to lower-left (`barPath`).
+  To add a letter or word: `window.__skel()` dumps the skeleton, draw it on the grid,
+  write the waypoints, check the plan sheet (numbered strokes, starts, arrows).
+  The hand's order is slower (out and back over teeth and ج's head): ders 3 now holds
+  11 words in five minutes (was 13); a re-render of ders 3b would hold 14 letters (16).
+  Rerun `python -m elifba.paint_times <lesson>` for every lesson after a STROKES change.
 - A render whose output file is open in a video player cannot be replaced on
   Windows (`PermissionError` on `partial.replace`): the finished render stays as
   `.partial.mp4`. Close the player first, or render to a new name. Diyanet refuses the sandboxed
@@ -728,6 +760,27 @@ silently kept the old title.
 **Guards:** `tests/test_stub_metadata.py`.
 
 ---
+
+## 2026-12-19 — the brush wrote Arabic in the wrong order
+
+**Symptom.** The owner: "the writing in arabic is from right to left. from top to
+bottom. cant believe i need to babysit you on this." Loops (ف ق و ه) were painted from
+the tail into the loop, ascenders bottom-up, words in jumbled pieces.
+**Tried.** Three geometric rules on the traced skeleton: a weighted "right and high"
+start (put د's corner before its top); per-fragment orientation, vertical down and
+horizontal left (fixed single letters); chaining fragments from a start "nothing flows
+into" (broke every joined word: بعث and فتح started in the middle).
+**Root cause.** Writing order is a convention, not geometry. ج's head starts at its
+left end, ص's loop at the joint, ط in a word stem-first: no rule over a skeleton
+derives that, and I had never looked at a hand writing.
+**Fix.** Read real handwriting videos frame by frame (`elifba/data/stroke_order.md`)
+and write the order per letter and per word as waypoints (`STROKES` in engine.js); the
+skeleton only supplies the path between them.
+**Rule.** For anything with a human convention (stroke order, a gesture, a ritual),
+watch real people do it first and write down what they do, with sources, before any
+code. A heuristic is the fallback, never the plan.
+**Guards.** The plan sheets (numbered strokes, start dots, arrows) checked for all 41
+texts; `missed=0` for each.
 
 ## 2026-12-19 — ث lost its top dot in a word, and voice B kept its first guess
 
