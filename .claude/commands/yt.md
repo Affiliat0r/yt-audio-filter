@@ -47,6 +47,10 @@ Baykuş, Sevimli Dostlar, ABC songs and the Quran renders all pass.
 channel, which is usually wrong. Label it: `Sevimli Dostlar: <url>`. Kurabiye
 adam belongs under Sevimli Dostlar.
 
+**A count goes at the end, as `xN`.** "pow patrol 2x nederlands" was searched
+verbatim (count 1) and picked a toy-blender video. Rewrite it before resolving:
+fix the typo, move the count to the end (`paw patrol nederlands x2`), and say so.
+
 **A vague item is a search string.** "sevimli dostlar with a story like the
 kurabiye adam one" gets searched verbatim and finds nothing useful. Translate
 it to what the channel actually titles things (here: `sevimli dostlar masal`),
