@@ -390,6 +390,16 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   take ID ar 0.98, all 15 words exact. The 2026-09 rejection still holds for what it
   was about: a lone haraka syllable (بَ بِ بُ), which TTS cannot say, so ders 3b stays
   voice B. The besmele stays Osman Şahin's human recording (`quran_human`).
+- **Ders 3's words at half speed (owner, 2026-12-19: "slowed down by 50%, compensate
+  for the voice frequency").** Played slower, a voice drops in pitch (half speed is an
+  octave); resampled back up, its formants shift instead. `tts_arabic.slowed` stretches
+  in the WORLD vocoder, which keeps both: the median F0 stays put (170 -> 170 Hz for
+  اَمَرَ, within 7% for every word checked). A slow speaker lengthens vowels, not
+  consonants, so voiced frames take the stretch (x2.3) and the rest little (بَعَثَ's
+  unvoiced 0.18 s -> 0.19 s): ت stays a stop and ث does not drag. The slow file is made
+  *before* the storyboard measures it, so the second hearing, the 3 s pause and the
+  five-minute budget follow on their own (11 words still fit, 4:58), and the child
+  shift after it lands where it always did. Whisper still hears all 15 words.
 - **Writing order (owner, 2026-12-19: "the writing in arabic is from right to left.
   from top to bottom ... fetch real videos of arabic calligraphy and try to learn how
   it's done").** The order now comes from real hands: six handwriting videos read frame

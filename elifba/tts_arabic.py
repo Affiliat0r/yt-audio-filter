@@ -123,12 +123,82 @@ def name_file(letter: str) -> Path:
     return OUT / "names" / f"{JE.index(letter) + 1}.wav"
 
 
+#: owner, 2026-12-19: "pronunciation of the words can be slowed down by 50%, compensate
+#: for the voice frequency": the words are said at half speed, the voice's pitch kept
+WORD_SPEED = 0.5
+#: a slow speaker lengthens the vowels, not the consonants: voiced frames (vowels,
+#: م ن ل ر) take most of the stretch, the rest (ت's burst, س ث ح خ, the silences) little,
+#: so a stop stays a stop and a hiss does not drag
+UNVOICED_STRETCH = 1.3
+MAX_VOICED_STRETCH = 3.2
+
+
+def slowed(src: Path, dst: Path, speed: float = WORD_SPEED, fs: int = 44100) -> None:
+    """``src`` said ``1/speed`` times as long, at the same pitch and the same formants.
+
+    Played slower, a recording drops in pitch (half speed is an octave down); resampled
+    to keep the pitch, the formants shift instead. The WORLD vocoder keeps both: the
+    clip is taken apart into pitch, spectral envelope and aperiodicity per 5 ms frame,
+    the frames are spread out in time (the vowels most), and put back together. The
+    pitch contour keeps its shape and register, only slower, so the child shift after
+    it (dub.py) lands where it always did."""
+    import numpy as np
+    import pyworld as pw
+    import soundfile as sf
+
+    tmp = dst.with_suffix(".in.wav")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ac", "1", "-ar", str(fs), str(tmp)], check=True)
+    x, fs = sf.read(tmp)
+    tmp.unlink()
+    x = x.astype(np.float64)
+    f0, t = pw.harvest(x, fs, f0_floor=60, f0_ceil=700, frame_period=5.0)
+    sp = pw.cheaptrick(x, f0, t, fs)
+    ap = pw.d4c(x, f0, t, fs)
+    n = len(f0)
+    voiced = f0 > 0
+    v, u = int(voiced.sum()), int((~voiced).sum())
+    total = n / speed
+    ru = UNVOICED_STRETCH
+    rv = (total - u * ru) / max(v, 1)
+    if rv > MAX_VOICED_STRETCH:                    # little voicing: the rest takes more
+        rv = MAX_VOICED_STRETCH
+        ru = (total - v * rv) / max(u, 1)
+    rate = np.where(voiced, rv, ru)
+    edges = np.concatenate([[0.0], np.cumsum(rate)])   # where each input frame starts, in output frames
+    m = int(round(edges[-1]))
+    src_pos = np.interp(np.arange(m) + 0.5, edges, np.arange(n + 1)) - 0.5
+    src_pos = np.clip(src_pos, 0, n - 1)
+    i0 = np.floor(src_pos).astype(int)
+    i1 = np.minimum(i0 + 1, n - 1)
+    w = (src_pos - i0)[:, None]
+    # voicing from the nearer frame; pitch in log between two voiced frames
+    near = np.where(w[:, 0] < 0.5, i0, i1)
+    vo = voiced[near]
+    lf = np.log(np.where(voiced, f0, 1.0))
+    both = voiced[i0] & voiced[i1]
+    lf_o = np.where(both, lf[i0] * (1 - w[:, 0]) + lf[i1] * w[:, 0], lf[near])
+    f0o = np.where(vo, np.exp(lf_o), 0.0)
+    spo = np.exp(np.log(sp[i0]) * (1 - w) + np.log(sp[i1]) * w)
+    apo = ap[i0] * (1 - w) + ap[i1] * w
+    y = pw.synthesize(np.ascontiguousarray(f0o), np.ascontiguousarray(spo), np.ascontiguousarray(apo), fs, frame_period=5.0)
+    y = y / max(1e-9, float(np.abs(y).max())) * float(np.abs(x).max())
+    sf.write(dst, y.astype(np.float32), fs)
+
+
 def word_file(word: str) -> Path | None:
+    """The word as the lesson says it: at WORD_SPEED, made once from the cut take."""
     index = OUT / "index.json"
     if not index.exists():
         return None
     words = json.loads(index.read_text(encoding="utf-8"))["words"]
-    return OUT / "words" / f"{words.index(word) + 1}.wav" if word in words else None
+    if word not in words:
+        return None
+    k = words.index(word) + 1
+    src, slow = OUT / "words" / f"{k}.wav", OUT / f"words_x{WORD_SPEED:g}" / f"{k}.wav"
+    if not slow.exists() or slow.stat().st_mtime < src.stat().st_mtime:
+        slowed(src, slow)
+    return slow
 
 
 if __name__ == "__main__":

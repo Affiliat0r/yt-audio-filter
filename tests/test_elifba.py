@@ -325,3 +325,21 @@ def test_every_painted_letter_and_word_has_a_written_stroke_order(monkeypatch):
                   for sc in episode(lesson, style="paper")["scenes"] if sc["type"] == "letter"}
     assert len(texts) >= 28 + 10          # every letter, and the words that fit in five minutes
     assert texts <= keys, sorted(texts - keys)
+
+
+def test_slowed_words_take_twice_as_long_at_the_same_pitch(tmp_path):
+    # owner, 2026-12-19: "slowed down by 50%, compensate for the voice frequency"
+    import numpy as np
+    import pyworld as pw
+    import soundfile as sf
+    from elifba.tts_arabic import WORD_SPEED, slowed
+
+    fs = 44100
+    t = np.arange(int(0.6 * fs)) / fs
+    tone = sum(np.sin(2 * np.pi * 210 * k * t) / k for k in range(1, 8)) * np.hanning(len(t))
+    sf.write(tmp_path / "a.wav", (0.3 * tone).astype(np.float32), fs)
+    slowed(tmp_path / "a.wav", tmp_path / "b.wav")
+    y, _ = sf.read(tmp_path / "b.wav")
+    assert abs(len(y) / len(t) - 1 / WORD_SPEED) < 0.05
+    f0, _ = pw.harvest(y.astype(np.float64), fs, frame_period=5.0)
+    assert abs(np.median(f0[f0 > 0]) - 210) < 6
