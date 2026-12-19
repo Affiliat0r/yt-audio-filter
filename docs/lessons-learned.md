@@ -348,6 +348,11 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   Lingua Libre had all 20 for tr (ToprakM) and en ("Back ache") but only 11 for nl,
   so nl uses the `Nl-<word>.ogg` files. Voice B makes mixed speakers one voice.
   Commons rate-limits hard (429 on upload.wikimedia.org): fetch slowly, resume.
+- **Whisper is a weak judge of a lone Turkish word**, even in the original: it heard
+  ToprakM's "dört" as "Tövbe" and "beş" as "Teşekkürler". So a low score on a tr
+  number (1, 4, 7, 8, 12, 15 in voice B) means "listen to it", not "it is wrong".
+  English scored 20/20, Dutch 17/20. Turkish and English together cost ~1,600
+  credits (9,198 of the month's 10,000 used on 2026-12-19; resets 2027-01-12).
 - **A subtitle "1" at 84 px read as a J** once painted (its flag melts): the numbers'
   title is 124 px, weight 900. Check every small numeral as rendered.
 - **Voice B is checked per clip by Whisper, and the check must fit the clip:** a
@@ -410,6 +415,27 @@ Open for a future pass: beads on the leaf's face as lenses with wet tracks; the
 impact as a downslope tongue with ejecta on arcs (needs a speed ramp); rain that
 reads without boiling; the drop's interior image and recoil; the moon a stop
 down; a tighter frame with the drop wholly against the moon or the trees.
+
+## Recitation over a Toy Factory cartoon (`scripts/render_*.py`)
+
+- **Never loop the visual (owner, 2026-12-19):** "telkens een unieke video achter
+  elkaar ... geen herhalingen van dezelfde video's". The earlier police renders
+  looped one 5-minute story; now distinct stories are joined end to end, each used
+  once, and the visual must be at least as long as the recitation
+  (`scripts/render_police_unique.py` refuses to render otherwise and refuses
+  overlapping segments). Cut at the source's own scene changes (ffmpeg
+  `select='gt(scene,0.25)'`), and end the last story near its own ending.
+- **Toy Factory re-uploads the same story under other titles** (89BoW-3W82k 0:00-3:10
+  is Dx9Pb3kJ2CM 11:15), and a story sometimes opens with a preview of its own
+  later shots (hRhWnCylr7s 0:00-0:14 = 1:20). Check every pick against every other
+  with a per-second dHash, but tolerantly: at 1 fps two copies are sampled out of
+  phase and fast motion puts consecutive matches 80+ bits apart. What found the
+  known pair: within 30 of 256 bits on at least 5 of 10 seconds along a diagonal.
+  A strict run of 6 straight matches found nothing at all.
+- **Screen on contact sheets** (a frame every 5 s), whole video, before picking: in
+  this channel's police videos the Joker turns up often, plus Thomas/Chuggington
+  and Robocar Poli look-alikes, gun-like props and a net cannon. Leave those
+  stretches out and write down why next to the segment list.
 
 ---
 
