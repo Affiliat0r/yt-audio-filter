@@ -387,6 +387,11 @@ def harekeli_items() -> List[Dict]:
     return items + words
 
 
+#: Words voice B does not say clearly (Whisper, 2026-12-19: نَبَذَ heard as "لذيذة", تَرَكَ as
+#: "تيروكي", ثَمَرَ lost its th): ders 3 takes the next words instead.
+UNCLEAR_IN_VOICE_B = {"نَبَذَ", "تَرَكَ", "ثَمَرَ"}
+
+
 def yazilis_items() -> List[Dict]:
     """Paper ders 3 (owner, 2026-12-19: "gewoon de schrijfvolgorde, simpele woorden"):
     the brush writes a short word as a hand would, right to left, the body first,
@@ -394,7 +399,7 @@ def yazilis_items() -> List[Dict]:
     The words are ders 4's (three fetha syllables, Diyanet's recordings), once each."""
     seen, items = set(), []
     for w in okuma_items():
-        if w["text"] in seen:
+        if w["text"] in seen or w["text"] in UNCLEAR_IN_VOICE_B:
             continue
         seen.add(w["text"])
         items.append({"text": w["text"], "letter": w["letter"], "sound": w["sound"],

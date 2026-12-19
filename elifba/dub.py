@@ -227,27 +227,39 @@ def dubbed(path: Path, language: str = "ar") -> Path:
         sources.append(("batch", batch))
     sources.append(("single", sts))
     heard_orig = hear(path, language)
-    chosen = None
+    # every version (source x childlike shift) is scored by how close Whisper hears it to
+    # the original: a syllable must match exactly; a word or number scores by similarity
+    # (2026-12-19: taking the first version of every word let 5 of 11 drift, ترك -> "شكرا لك")
+    # a syllable or a letter's name, not a word: Diyanet's words sit in the "uygulama" pages
+    short = language == "ar" and "uygulama" not in str(rel) and len(norm(heard_orig)) <= 3
+    def score(heard: str) -> float:
+        import difflib
+        if short:
+            return 1.0 if syllable(heard) == syllable(heard_orig) else 0.0
+        a, b = (norm(heard), norm(heard_orig)) if language == "ar" else (word(heard), word(heard_orig))
+        return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+    best = None
     for name, src in sources:
-        if name == "single" and not sts.exists():
-            speech_to_speech(path, sts)
+        if name == "single":
+            if best and best["score"] >= 0.75:          # close enough: spare the credits
+                break
+            if not sts.exists():
+                speech_to_speech(path, sts)
         clean = out.with_suffix(f".{name}.clean.wav")
         trim(src, clean)
         for f0, fm in VARIANTS:
             childify(clean, out, target_f0=f0, formant=fm)
             heard = hear(out, language)
-            ok = same(heard, heard_orig, language)
-            if ok or (language == "ar" and len(norm(heard_orig)) > 3):
-                chosen = {"source": name, "f0": f0, "formant": fm, "heard": heard, "match": ok}
+            sc = score(heard)
+            if best is None or sc > best["score"]:
+                best = {"source": name, "f0": f0, "formant": fm, "heard": heard, "score": round(sc, 3)}
+            if sc >= 1.0:
                 break
-        if chosen:
+        if best["score"] >= 1.0:
             break
-    if chosen is None:                                  # none kept the syllable: the mildest batch version, flagged
-        name, src = sources[0]
-        clean = out.with_suffix(f".{name}.clean.wav")
-        f0, fm = VARIANTS[-1]
-        childify(clean, out, target_f0=f0, formant=fm)
-        chosen = {"source": name, "f0": f0, "formant": fm, "heard": hear(out, language), "match": False}
+    clean = out.with_suffix(f".{best['source']}.clean.wav")       # write the winner back
+    childify(clean, out, target_f0=best["f0"], formant=best["formant"])
+    chosen = {**best, "match": best["score"] >= (1.0 if short else 0.75)}
     chosen["original_heard"] = heard_orig
     man[str(rel)] = chosen
     MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
