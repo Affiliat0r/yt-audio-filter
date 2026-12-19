@@ -180,9 +180,15 @@ def main() -> None:
     ap.add_argument("--style", choices=["garden", "paper"], default="garden",
                     help="paper: each letter painted large on a sheet of paper, no garden")
     ap.add_argument("--range", help="START,END in seconds: render only that slice, as a preview")
-    ap.add_argument("--voice", choices=["diyanet", "b"], default="diyanet",
-                    help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays")
+    ap.add_argument("--voice", choices=["diyanet", "b", "google"], default="diyanet",
+                    help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays. "
+                         "google: the numbers lessons spoken by Google Cloud TTS (elifba/tts_google.py)")
     args = ap.parse_args()
+    if args.voice == "google":
+        from elifba import storyboard
+        if args.lesson not in storyboard.NUMBER_LESSONS:
+            raise SystemExit("--voice google is for the numbers lessons only")
+        storyboard.NUMBER_VOICE = "google"
 
     tl = episode(args.lesson, style=args.style)     # the paper style has its own timing (paint, then the silence)
     if args.voice == "b":

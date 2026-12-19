@@ -348,6 +348,13 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   Lingua Libre had all 20 for tr (ToprakM) and en ("Back ache") but only 11 for nl,
   so nl uses the `Nl-<word>.ogg` files. Voice B makes mixed speakers one voice.
   Commons rate-limits hard (429 on upload.wikimedia.org): fetch slowly, resume.
+- **The numbers are spoken by Google Cloud TTS (owner, 2026-12-19):** the Commons
+  recordings re-voiced as voice B sounded "truly abysmal" to the owner, who asked for
+  Google's Text-to-Speech instead (`elifba/tts_google.py`, Chirp 3 HD, rate 0.9;
+  `render.py --voice google`). The owner's override is for the numbers only: the
+  letters stay Diyanet / voice B, the besmele stays human. The lesson behind it: a
+  Whisper score is not a listening test. "17/20 match" went out as a sound the owner
+  could not stand. Listen, or send an audition, before calling audio done.
 - **Whisper is a weak judge of a lone Turkish word**, even in the original: it heard
   ToprakM's "dört" as "Tövbe" and "beş" as "Teşekkürler". So a low score on a tr
   number (1, 4, 7, 8, 12, 15 in voice B) means "listen to it", not "it is wrong".
