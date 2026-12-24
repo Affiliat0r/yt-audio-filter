@@ -839,6 +839,43 @@ Now every version is scored and the best kept (see Part II).
 **Rule.** Look at every dotted letter inside a word at full resolution, not only
 alone; count the dots. A Whisper check is only as good as what it compares.
 
+## 2026-12-24 — "new" Gecko episodes that were already on the channel
+
+**Symptom.** `scripts/gecko_overlap.py` called most of a compilation new, yet the
+frames looked familiar. Side by side they were the same episodes. Earlier uploads
+sold as non-duplicate therefore contain repeats: `HtJevJ6rlcU` (12 Dec) shares
+episodes with `zRIIFLGREsM` (28 Nov), and that one with `2Lawj4KoLUc`.
+
+**Tried.** Comparing episode lengths as well as frames: it missed repeats that had
+been trimmed by a few seconds.
+
+**Root cause.** The tool split *both* sides on black separators. Our own cuts
+(`render_cut_cartoon.py`) join episodes with no black frame left, so a published
+cut was read as one 20-minute episode, and nothing short could equal it.
+
+**Fix.** Never split the published side. An episode is a repeat when published
+keyframes match its frames at one constant time offset, wherever that is.
+
+**Rule.** Test a duplicate finder on a pair you know is a duplicate, and on one you
+know is not, before trusting "new". Guards: `tests/test_gecko_overlap.py`.
+
+**What it showed.** Gecko TR is used up. Of 69 standalone episodes, 64 were
+published; 21 more compilations spread over the whole catalogue held no unknown
+episode. What is left is holiday material and a handful of clean ones. Next time,
+look only at episodes released since this date.
+
+**Also learned while picking:**
+- YouTube's storyboards (one small frame per 5-10 s) are enough to compare a
+  compilation with known episodes: no download, seconds per hour of video. The
+  control was two other cartoons at 1-3 % known, against 90-98 % for Gecko.
+- Captions do not mention costumes. A Paw Patrol episode with no keyword hits had
+  Skye dressed as a witch with a wand: look at the frames too.
+- Paw Patrol's "Schiet Te Hulp" videos recycle the same shorts; use full episodes.
+- Check the audio language per video: `hLrl__9e1us` sits on the Turkish channel
+  and speaks Dutch.
+- Paw Patrol taken from Nick Jr. (`FmUsluvTyH4`) was blocked worldwide; the one from
+  the official "PAW Patrol Nederlands" channel (`PSc6YQ_Mf54`) still plays.
+
 ## 2026-12-13 — the 3D brush: hopping over spurs, white streaks, a paddle
 
 **Symptom.** After the brush became 3D, it reached the end of ت's stroke at 42% of

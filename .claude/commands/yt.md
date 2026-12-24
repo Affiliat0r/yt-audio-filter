@@ -43,6 +43,13 @@ prevent it, because Content ID fingerprints the picture. If the request names
 one of these, say so *before* spending the GPU hours. Niloya, Riko, Hop Hop
 Baykuş, Sevimli Dostlar, ABC songs and the Quran renders all pass.
 
+**Paw Patrol** is a studio property too: a source from Nick Jr. was blocked worldwide,
+one from the official "PAW Patrol Nederlands" channel still plays. Take that channel,
+and say the risk.
+
+**Gecko TR is used up** (checked 2026-12-24): only episodes released since then can be
+new. Test every pick with `scripts/gecko_overlap.py`.
+
 **A pasted link has no playlist name.** The runner names it after the source's
 channel, which is usually wrong. Label it: `Sevimli Dostlar: <url>`. Kurabiye
 adam belongs under Sevimli Dostlar.
