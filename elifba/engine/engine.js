@@ -1981,8 +1981,13 @@
       let size = 560;                                 // one size for every letter: harakat all alike
       const probe = clay(sc.text, { ...opts, font: `700 ${size}px Scheherazade` });
       if (probe.inkW > 860) size = Math.floor(size * 860 / probe.inkW);
+      let tall = false;
+      if (sc.said) {                                  // a word: its harakat and bowls inside the sheet too (فَتَحَ hung over the edge)
+        const h = clay(sc.text, { ...opts, font: `700 ${size}px Scheherazade` }).inkH;
+        if (h > 700) { size = Math.floor(size * 700 / h); tall = true; }
+      }
       out = [{ sp: clay(sc.text, { ...opts, font: `700 ${size}px Scheherazade` }), body: sc.mark ? WC_INK : sc.rim,
-               mark, x: SHEET.cx, y: SHEET.cy + 20, byX: false }];
+               mark, x: SHEET.cx, y: SHEET.cy + (tall ? -14 : 20), byX: false }];
     } else if (sc.type === "triple") {
       // ders 3 and 5: three letters side by side, right to left, already in ink (the child
       // knows them from ders 1); the brush paints what is new, each letter's hareke

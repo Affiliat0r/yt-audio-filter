@@ -442,7 +442,7 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
     letter's joined form is the letter between zero-width joiners, its place the advance of
     what comes before it, held to the word's own ink. Paint it 6 px over the seam, or two
     ragged edges leave a white slit and the word falls apart.
-  - Letters inside words need their own stroke order (`FORMS`, 60 shapes): the geometric
+  - Letters inside words need their own stroke order (`FORMS`, 69 letter-and-place entries): the geometric
     trace had ص, ط, ج, ك, ع wrong and put dots before teeth. Drawn out on check sheets
     (green start, red end) all 84 could be judged in three looks.
   - **The numerals had the same fault unseen since 2026-12-19:** 9 went from its tail up,
@@ -452,11 +452,14 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
     letter's body, so it went as a one-point stroke): another letter, on a sheet that
     looked fine at thumbnail size. `window.__coverage()` now measures every connected part
     of every glyph, and a test holds it. Pairs of dots at small sizes are found by shape.
+  - **Look at every sheet of a full render, not at a sample:** فَتَحَ's bowl hung over the paper's
+    edge and only showed in the finished film, because the preview stopped before it (a
+    30-minute render again). Words are now held to 700 px of height as well as to the width.
 - **Lone short syllables from text-to-speech, after all (`tts_syllables.py`):** the engine
   cannot say بِ, but it says بي perfectly. All 28 kesras and dammes were said long, as pairs
   in two takes ("بي بو. تي تو.", 197 characters, about 80 credits), and cut to 0.46 s with the
   vowel dying away; the fethas are the starts of the letter names (باء) and of ders 3's
-  words. Whisper heard 25 of the 28 pairs right in the takes. Details that took a second try:
+  words. Whisper heard 23 of the 28 pairs right in the takes (ث ح ذ ط ظ each slipped to a neighbour). Details that took a second try:
   cut 50-80 ms before the next consonant (شَ was "shaj", نَ was "nan"); غين's "a" glides into y
   at once, so غَ is غ's own consonant on خَ's vowel (Whisper hears it as قَ: the owner's ear
   decides); **inside a word a syllable must be 0.27 s**, at 0.46 سُبُلَ became "soobooola", and
