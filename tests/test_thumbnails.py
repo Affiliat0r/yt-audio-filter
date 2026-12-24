@@ -250,3 +250,25 @@ def test_the_round_trip_holds_for_any_id() -> None:
     for source in ("U_EhMEOolI0", "itBhCjx-6fc", "_EJXu4QMSew", "OuDp-C9w-vQ"):
         description = uploader.generate_seo_description("t", "d", "c", source)
         assert uploader._extract_source_video_id(description) == source
+
+
+def test_a_joined_video_records_every_source() -> None:
+    text = "\U0001F4FA Original: https://youtube.com/watch?v=U_EhMEOolI0\n\U0001F4FA Original: https://youtu.be/itBhCjx-6fc"
+    assert uploader._extract_source_video_ids(text) == ["U_EhMEOolI0", "itBhCjx-6fc"]
+
+
+def test_uploads_are_found_whatever_their_title(monkeypatch) -> None:
+    """Uploads keep the source's title, so a filter on "[No Background Music]"
+    hid 58 of the channel's 81 uploads from the duplicate check."""
+    from unittest.mock import MagicMock
+
+    youtube = MagicMock()
+    youtube.channels().list().execute.return_value = {
+        "items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UU"}}}]}
+    youtube.playlistItems().list().execute.return_value = {"items": [{"snippet": {
+        "title": "Leylek ile Tilki", "resourceId": {"videoId": "ourUpload01"},
+        "description": uploader.generate_seo_description("t", "d", "c", "Pj7nVQ03bao")}}]}
+    monkeypatch.setattr(uploader, "authenticate_youtube", lambda: youtube)
+    monkeypatch.setattr(uploader, "check_upload_dependencies", lambda: True)
+    monkeypatch.setattr(uploader, "_uploaded_source_ids_cache", None)
+    assert uploader.get_uploaded_source_ids(force_refresh=True)["Pj7nVQ03bao"]["uploaded_id"] == "ourUpload01"

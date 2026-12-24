@@ -511,7 +511,7 @@ down; a tighter frame with the drop wholly against the moon or the trees.
   elkaar ... geen herhalingen van dezelfde video's". The earlier police renders
   looped one 5-minute story; now distinct stories are joined end to end, each used
   once, and the visual must be at least as long as the recitation
-  (`scripts/render_police_unique.py` refuses to render otherwise and refuses
+  (`scripts/render_quran_unique.py` refuses to render otherwise and refuses
   overlapping segments). Cut at the source's own scene changes (ffmpeg
   `select='gt(scene,0.25)'`), and end the last story near its own ending.
 - **Toy Factory re-uploads the same story under other titles** (89BoW-3W82k 0:00-3:10
@@ -875,6 +875,43 @@ look only at episodes released since this date.
   and speaks Dutch.
 - Paw Patrol taken from Nick Jr. (`FmUsluvTyH4`) was blocked worldwide; the one from
   the official "PAW Patrol Nederlands" channel (`PSc6YQ_Mf54`) still plays.
+
+## 2026-12-24 — the channel's duplicate check could not see 58 of 81 uploads
+
+**Symptom.** None: it surfaced by reading the code while adding a joined upload.
+`get_uploaded_source_ids` returned 23 sources; the channel has 80.
+
+**Root cause.** It only looked at uploads with "[No Background Music]" in the title.
+Uploads have carried the source's own title for a long time, so every newer one was
+skipped, and `state/workflow_sources.json` on one PC was the only guard left.
+
+**Fix.** Read the `Original:` lines of every upload, whatever its title, and all of
+them: a video joined from several sources has one line per source.
+
+**Rule.** When a naming convention changes, grep for the old name in every filter that
+reads it back. Compare a check's count with the real total once in a while. Guards:
+`tests/test_thumbnails.py`.
+
+## 2026-12-24 — a morning of screening got the connection bot-blocked
+
+**Symptom.** Right after the owner approved six videos, every download failed with
+"Sign in to confirm you're not a bot".
+
+**Ruled out first.** yt-dlp was 18 days old; updated to 2026.12.12, same error. The
+verbose log showed no n-challenge failure this time: every client answered
+`LOGIN_REQUIRED` (or `UNPLAYABLE`), where the same version had worked half an hour
+before.
+
+**Root cause.** Volume. The screening that morning made well over a hundred video
+requests (69 standalone episodes, 24 storyboards, format checks), several at a time.
+
+**Rules.**
+- Download the approved-looking picks at full quality *while* screening, before any
+  wide catalogue scan. Then a block costs a scan, not the publication.
+- Space a scan out: one request at a time with a pause, not five in parallel.
+- This block is time-based, so waiting is right here, with one quiet probe every 20
+  minutes. More attempts and more clients only add requests. Cookies stay the owner's
+  decision.
 
 ## 2026-12-13 — the 3D brush: hopping over spurs, white streaks, a paddle
 

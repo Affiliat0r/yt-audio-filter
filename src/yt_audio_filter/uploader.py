@@ -1181,6 +1181,18 @@ def create_playlist(title: str, description: str = "", privacy: str = "unlisted"
 _uploaded_source_ids_cache: Optional[dict] = None
 
 
+def _extract_source_video_ids(description: str) -> List[str]:
+    """Every source id a description records, in order. A video joined from
+    several sources (scripts/render_joined_episodes.py) has one line per source."""
+    import re
+
+    pattern = (
+        r"Original:\s*https?://(?:(?:www\.)?youtube\.com/watch\?v=|youtu\.be/)"
+        r"([a-zA-Z0-9_-]{11})"
+    )
+    return list(dict.fromkeys(re.findall(pattern, description)))
+
+
 def _extract_source_video_id(description: str) -> Optional[str]:
     """
     Extract the original source video ID from an uploaded video's description.
@@ -1193,28 +1205,17 @@ def _extract_source_video_id(description: str) -> Optional[str]:
     Returns:
         Original video ID if found, None otherwise
     """
-    import re
-
-    # Match youtube.com/watch?v= or youtu.be/ patterns
-    patterns = [
-        r"Original:\s*https?://(?:www\.)?youtube\.com/watch\?v=([a-zA-Z0-9_-]{11})",
-        r"Original:\s*https?://youtu\.be/([a-zA-Z0-9_-]{11})",
-    ]
-
-    for pattern in patterns:
-        match = re.search(pattern, description)
-        if match:
-            return match.group(1)
-
-    return None
+    ids = _extract_source_video_ids(description)
+    return ids[0] if ids else None
 
 
 def get_uploaded_source_ids(force_refresh: bool = False) -> dict:
     """
     Get a mapping of source video IDs to uploaded video info.
 
-    Queries the user's YouTube channel for videos with "[No Background Music]" in the title,
-    then extracts the original source video ID from each description.
+    Reads the ``Original:`` lines back out of every upload's description. The title
+    is not looked at: uploads carry the source's own title, and a filter on the old
+    "[No Background Music]" suffix hid 58 of 81 uploads from this check (2026-12-24).
 
     Args:
         force_refresh: Force refresh of the cache
@@ -1263,15 +1264,12 @@ def get_uploaded_source_ids(force_refresh: bool = False) -> dict:
                 description = snippet.get("description", "")
                 video_id = snippet["resourceId"]["videoId"]
 
-                # Only check videos that look like our processed videos
-                if "[No Background Music]" in title:
-                    source_id = _extract_source_video_id(description)
-                    if source_id:
-                        source_ids[source_id] = {
-                            "uploaded_id": video_id,
-                            "title": title,
-                            "url": f"https://youtube.com/watch?v={video_id}",
-                        }
+                for source_id in _extract_source_video_ids(description):
+                    source_ids[source_id] = {
+                        "uploaded_id": video_id,
+                        "title": title,
+                        "url": f"https://youtube.com/watch?v={video_id}",
+                    }
 
             next_page_token = playlist_response.get("nextPageToken")
             if not next_page_token:

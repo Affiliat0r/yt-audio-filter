@@ -1,14 +1,16 @@
-"""Two Toy Factory police renders where no footage repeats (owner, 2026-12-19:
+"""Recitations over Toy Factory stories where no footage repeats (owner, 2026-12-19:
 "telkens een unieke video achter elkaar ... geen herhalingen van dezelfde video's").
 
-Earlier police renders looped one 5-minute story. These join distinct police
-stories end to end instead, each segment used once, and the visual is longer than
+Earlier police renders looped one 5-minute story. These join distinct stories
+end to end instead, each segment used once, and the visual is longer than
 the recitation, so render_overlay never loops it. Every segment was screened on
 contact sheets (one frame per 5 s) and checked against every other by a per-second
 dHash, because Toy Factory re-uploads the same episode under several titles.
 
-    python scripts/render_police_unique.py balad_ala      # Al-Balad -> Al-A'la, 9:48
-    python scripts/render_police_unique.py tariq_inshiqaq # At-Tariq -> Al-Inshiqaq, 7:59
+    python scripts/render_quran_unique.py balad_ala           # police, Al-Balad -> Al-A'la, 9:48
+    python scripts/render_quran_unique.py tariq_inshiqaq      # police, At-Tariq -> Al-Inshiqaq, 7:59
+    python scripts/render_quran_unique.py mutaffifin_infitar  # fire trucks, Al-Mutaffifin -> Al-Infitar, 7:22
+    ... --upload PLAYLIST_ID   # publish the finished render, after the owner's OK
 
 Published 2026-12-19 in the "Quran" playlist: GFpXyWSRHjQ (Balad -> A'la) and
 XWB_htmhzDw (Tariq -> Inshiqaq), each with a police-train frame as thumbnail.
@@ -27,8 +29,6 @@ from yt_audio_filter.ffmpeg_overlay import render_overlay
 from yt_audio_filter.metadata import load_metadata
 
 CACHE_DIR = Path("cache")
-SRC_DIR = CACHE_DIR / "police"
-FPS = 30
 
 # (video id, start s, end s): the police stories, in play order. Left out after
 # screening: TBekOLxbuHw and 0eXrCM9q7H0 (the Joker throughout), 1xAq6VqKu1Q's first
@@ -36,7 +36,22 @@ FPS = 30
 # Poli look-alike), Dx9Pb3kJ2CM 4:25 (a thief with a gun-like tool) and 11:15 on (a
 # net cannon; also the same story as 89BoW-3W82k 0:00-3:10), bxFEDE9EqN4's jungle
 # story (a thief holding a gun-like tool).
+# Fire trucks: gXN8YJy3byw is already used (Al-Baqarah 1-16); thWKhlRenik and
+# WbpP1E4lOZA star Robocar Poli look-alikes.
 RENDERS = {
+    "mutaffifin_infitar": {
+        "audio": CACHE_DIR / "audio_mutaffifin_infitar_haddad.m4a",
+        "metadata": Path("examples/metadata-surah-mutaffifin-infitar-haddad-fire.json"),
+        "output": Path("output/mutaffifin_infitar_haddad_fire.mp4"),
+        "sources": CACHE_DIR / "fire",
+        "fps": 24,  # as the sources; 30 would repeat every fourth frame
+        "thumb_at": 60.0,
+        "segments": [
+            ("IbwY_lmXGs4", 0.0, 182.42),     # "Super Fire Service": a fire train puts out a burning boat
+            ("37eI40T68qc", 353.83, 497.6),   # "Rescue the Thief": a fire engine's ladder saves him, police arrest
+            ("_cx8yFD76_k", 5.5, 137.1),      # a fire truck is built and puts out fires; the audio ends at 121.9
+        ],
+    },
     "balad_ala": {
         "audio": CACHE_DIR / "audio_balad_ala_haddad.m4a",
         "metadata": Path("examples/metadata-surah-balad-ala-haddad-police.json"),
@@ -66,16 +81,16 @@ def duration(path: Path) -> float:
     return float(out.strip())
 
 
-def cut(vid: str, start: float, end: float) -> Path:
-    """One segment at 1920x1080, 30 fps, no audio, so the parts concat cleanly."""
-    clip = CACHE_DIR / "police_cuts" / f"{vid}_{start:g}-{end:g}.mp4"
+def cut(src_dir: Path, fps: int, vid: str, start: float, end: float) -> Path:
+    """One segment at 1920x1080, one frame rate, no audio, so the parts concat cleanly."""
+    clip = src_dir.with_name(src_dir.name + "_cuts") / f"{vid}_{start:g}-{end:g}.mp4"
     if clip.exists():
         return clip
     clip.parent.mkdir(parents=True, exist_ok=True)
-    src = SRC_DIR / f"video_{vid}.mp4"
+    src = src_dir / f"video_{vid}.mp4"
     partial = clip.with_name(f"{clip.stem}.partial.mp4")
     vf = (f"scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,"
-          f"fps={FPS},setsar=1")
+          f"fps={fps},setsar=1")
     try:
         subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-ss", str(start), "-i", str(src),
                         "-t", str(end - start), "-an", "-vf", vf, "-c:v", "libx264", "-crf", "14",
@@ -86,15 +101,16 @@ def cut(vid: str, start: float, end: float) -> Path:
     return clip
 
 
-def visual(name: str, segments: list) -> Path:
+def visual(name: str, job: dict) -> Path:
+    segments, src_dir = job["segments"], job.get("sources", CACHE_DIR / "police")
     seen = set()
     for vid, a, b in segments:
         for other, c, d in seen:
             if other == vid and a < d and c < b:
                 raise OverlayError(f"{vid} {a}-{b} overlaps {c}-{d}: footage would repeat")
         seen.add((vid, a, b))
-    clips = [cut(*s) for s in segments]
-    out = CACHE_DIR / "police_cuts" / f"visual_{name}.mp4"
+    clips = [cut(src_dir, job.get("fps", 30), *s) for s in segments]
+    out = clips[0].parent / f"visual_{name}.mp4"
     lst = out.with_suffix(".txt")
     lst.write_text("".join(f"file '{c.resolve().as_posix()}'\n" for c in clips), encoding="utf-8")
     subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
@@ -107,7 +123,7 @@ def main(name: str) -> None:
     metadata = load_metadata(job["metadata"])
     if metadata.logo_path is None or not metadata.logo_path.exists():
         raise OverlayError(f"Logo file not found: {metadata.logo_path}")
-    vis = visual(name, job["segments"])
+    vis = visual(name, job)
     need, have = duration(job["audio"]), duration(vis)
     print(f"visual {have:.1f} s for audio {need:.1f} s")
     if have < need:
@@ -118,5 +134,22 @@ def main(name: str) -> None:
     print("Rendered:", job["output"])
 
 
+def publish(name: str, playlist_id: str) -> None:
+    """Upload the finished render, with one of its own frames as thumbnail."""
+    from yt_audio_filter.uploader import authenticate_youtube, set_thumbnail, upload_with_explicit_metadata
+
+    job = RENDERS[name]
+    md = load_metadata(job["metadata"])
+    thumb = job["output"].with_name(job["output"].stem + "_thumb.jpg")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(job["thumb_at"]), "-i", str(job["output"]), "-frames:v", "1",
+                    "-vf", "scale=1280:720", "-q:v", "2", str(thumb)], check=True)
+    vid = upload_with_explicit_metadata(job["output"], md.render_title(), md.render_description(), md.tags,
+                                        md.category_id, md.privacy_status, playlist_id)
+    print("UPLOADED", vid, "thumbnail:", set_thumbnail(authenticate_youtube(), vid, thumb))
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if "--upload" in sys.argv:
+        publish(sys.argv[1], sys.argv[sys.argv.index("--upload") + 1])
+    else:
+        main(sys.argv[1])
