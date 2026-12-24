@@ -525,6 +525,13 @@ down; a tighter frame with the drop wholly against the moon or the trees.
   this channel's police videos the Joker turns up often, plus Thomas/Chuggington
   and Robocar Poli look-alikes, gun-like props and a net cannon. Leave those
   stretches out and write down why next to the segment list.
+- **Look at one full-size frame per joined story before publishing.** Toy Factory's
+  3D stories carry its logo top right, its flat "build a truck" ones top left, exactly
+  under ours: two minutes of one logo half covering the other. Put ours in a corner
+  that is free in *every* segment (`logo_position` in the metadata JSON).
+- **Choose the thumbnail by opening that exact frame.** `thumb_at: 60` was a giraffe
+  jeep under a title saying "Fire Truck". A contact sheet made with `fps=1/N` labels
+  its tiles up to a sample off, so check the frame at the second itself.
 
 ---
 
@@ -912,6 +919,20 @@ requests (69 standalone episodes, 24 storyboards, format checks), several at a t
 - This block is time-based, so waiting is right here, with one quiet probe every 20
   minutes. More attempts and more clients only add requests. Cookies stay the owner's
   decision.
+
+**How long it lasted.** Blocked at 11:38, still at 12:40, open at 13:00: about 80
+minutes. After that 11 full 1080p downloads in a row came through, one at a time (the
+seven scripted ones 45 s apart), with no cookies. So: wait an hour and a half before
+offering the owner a route that costs them something.
+
+**A failed `--approve` uses up the plan.** The plan file is deleted before the first
+download, so a blocked run leaves nothing to approve. Resolve the same pasted links
+again, compare ids, playlists and privacy with what the owner approved, then approve.
+
+**Two publishers at once lose state.** `workflow_cli` keeps `state/workflow_sources.json`
+in memory and writes it whole, so what another script saved meanwhile
+(`render_joined_episodes.py --upload`) was gone. Save after the workflow has ended, or
+check the file afterwards; the live check on the channel still knew all sources.
 
 ## 2026-12-13 — the 3D brush: hopping over spurs, white streaks, a paddle
 

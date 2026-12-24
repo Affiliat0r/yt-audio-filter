@@ -45,7 +45,7 @@ RENDERS = {
         "output": Path("output/mutaffifin_infitar_haddad_fire.mp4"),
         "sources": CACHE_DIR / "fire",
         "fps": 24,  # as the sources; 30 would repeat every fourth frame
-        "thumb_at": 60.0,
+        "thumb_at": 395.0,  # the finished truck in front of the fire station
         "segments": [
             ("IbwY_lmXGs4", 0.0, 182.42),     # "Super Fire Service": a fire train puts out a burning boat
             ("37eI40T68qc", 353.83, 497.6),   # "Rescue the Thief": a fire engine's ladder saves him, police arrest
