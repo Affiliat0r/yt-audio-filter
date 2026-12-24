@@ -221,6 +221,9 @@ def harekeler_items() -> List[Dict]:
         forms = []
         for hareke, rec in units.items():
             text, sound = rec[letter]
+            if ARABIC_VOICE == "tts":
+                from elifba.tts_syllables import syllable_file
+                sound = syllable_file(letter, hareke)
             if letter == "ى":
                 text = "ي" + text[1:]
             forms.append({"text": text, "sound": sound, "hareke": hareke})
@@ -361,6 +364,9 @@ def harekeli_items() -> List[Dict]:
             text, sound = units[hareke][letter]
             if letter == "ى":
                 text = "ي" + text[1:]
+            if ARABIC_VOICE == "tts":
+                from elifba.tts_syllables import syllable_file
+                sound = syllable_file(letter, hareke)
             forms.append({"text": text, "sound": sound, "hareke": hareke})
         items.append({"text": " ".join(f["text"] for f in forms), "letter": row[0], "forms": forms})
     items[0]["chapter"] = "Heceler"
@@ -391,8 +397,27 @@ def harekeli_items() -> List[Dict]:
                                   # the damme over ط reaches into the thumbnail's title
                                   "thumb": word == "وَوُضِعَ"})
     words.sort(key=lambda w: len(w["syllables"]))             # three syllables first, then four
+    if ARABIC_VOICE == "tts":
+        # the paper lesson: as many words as fit after the rows, written and said like ders 3's
+        from elifba.tts_syllables import joined
+        kept = []
+        for w in words:
+            if w["text"] not in PAPER_WORDS_5:
+                continue
+            clusters = re.findall(r"[ء-ي][ً-ْٰ۪]*", w["text"])
+            sound, said = joined([("ا" if cl[0] in "اأ" else cl[0], x["hareke"]) for cl, x in zip(clusters, w["syllables"])],
+                                 str(PAPER_WORDS_5.index(w["text"]) + 1))
+            for row in items:
+                row["pause"] = 1.8         # the rows give the words the seconds they need
+            kept.append({"text": w["text"], "letter": w["letter"], "sound": sound, "said": said, "mark": w["mark"]})
+        words = kept
     words[0]["chapter"] = "Kelimeler"
     return items + words
+
+
+#: ders 5's words in the paper style: ten rows leave time for three; between them they hold
+#: all three harakat (their stroke order is in engine.js, STROKES)
+PAPER_WORDS_5 = ["اَمِنَ", "سُبُلَ", "وَطُبِعَ"]
 
 
 #: Words voice B does not say clearly (Whisper, 2026-12-19: نَبَذَ heard as "لذيذة", تَرَكَ as
@@ -453,7 +478,7 @@ def number_items(lang: str) -> List[Dict]:
 
 
 #: after a number's second hearing: shorter than a letter's, so 1 to 20 fits in five minutes
-NUMBER_AFTER = 0.5
+NUMBER_AFTER = 0.4
 
 
 def number_segment(s: Script, item: Dict, number: int) -> None:
@@ -486,6 +511,9 @@ LESSONS = {
     "karisik_1": ("2", lambda: karisik_items()[:14], "Karışık Harfler 1", False),
     "karisik_2": ("2", lambda: karisik_items()[14:], "Karışık Harfler 2", False),
     "yazilis": ("3", yazilis_items, "Kelime Yazalım", True),
+    # ders 3 of the book in the paper style (owner, 2026-12-24: every ders with the brush)
+    "harekeler_1": ("3", lambda: harekeler_items()[:14], "Harekeler 1", True),
+    "harekeler_2": ("3", lambda: harekeler_items()[14:], "Harekeler 2", True),
     **{k: ("", (lambda lang=v["language"]: number_items(lang)), v["subtitle"], False) for k, v in NUMBER_LESSONS.items()},
 }
 
@@ -557,6 +585,82 @@ def triple_segment(s: Script, item: Dict, number: int) -> None:
         s.play(f["sound"], target=f"form:{k}")
         s.wait(TRIPLE_GAP)
     s.wait(0.4)
+    s.close_scene(scene)
+
+
+#: the paper ders 3 (2026-12-24): after a hareke's last stroke, before it is said; after the
+#: third, before all three are said again; between those three; after them
+FORM_SAID, FORMS_PAUSE, FORMS_GAP, FORMS_AFTER = 0.12, 2.2, 0.5, 0.9
+
+
+def forms_key(item: Dict) -> str:
+    """How a sheet of three forms is called in paint_times.json."""
+    return " ".join(f["text"] for f in item["forms"])
+
+
+def paper_triple_segment(s: Script, item: Dict, number: int) -> None:
+    """Three letters already in ink; the brush paints each one's hareke, right to left, and
+    it is said as its stroke ends (rinsing and dipping for the next colour is the pause);
+    then all three again, the brush pointing at each."""
+    key = forms_key(item)
+    v = PAINT_TIMES.get(key, {"total": 13.0, "ends": [3.0, 7.3, 11.6]})
+    scene = s.open_scene("triple", text=key, forms=[{"text": f["text"], "mark": HARAKAT_COLORS[f["hareke"]]} for f in item["forms"]],
+                         color=INK, rim=color_of(item["letter"]), heavy=False, number=number)
+    t0 = s.t + BRUSH_LEAD
+    scene["paint"] = [round(t0, 3), round(t0 + v["total"], 3)]
+    for k, f in enumerate(item["forms"]):
+        s.t = max(s.t, t0 + v["ends"][k] + FORM_SAID)
+        s.play(f["sound"], target=f"form:{k}")
+    s.wait(item.get("pause", FORMS_PAUSE))
+    for k, f in enumerate(item["forms"]):
+        s.play(f["sound"], target=f"form:{k}")
+        s.wait(FORMS_GAP if k < 2 else FORMS_AFTER)
+    s.close_scene(scene)
+
+
+#: the paper ders 2 (2026-12-24): after the letter's name; from a painted letter to the first
+#: name of its word; between the names; after a word
+NAME_AFTER, SPELL_LEAD, SPELL_GAP, WORD_AFTER = 0.35, 0.55, 0.16, 0.35
+
+
+def spelled_names(word: str) -> list:
+    """The recordings of a word's letters, by name (the ا ب ت of ders 1)."""
+    plain = {"أ": "ا", "إ": "ا", "آ": "ا", "ي": "ى", "ه": "هـ", "ة": "ت"}
+    out = []
+    for ch in word:
+        if ch in "{} ":
+            continue
+        out.append(name_sound(ch if ch in JE else plain[ch]))
+    return out
+
+
+def paper_words_segment(s: Script, item: Dict, number: int) -> None:
+    """A letter painted and named; then its three words, in ink but for this letter: the
+    brush paints it in, then points at each letter of the word as it is named."""
+    letter = item["letter"]
+    words = [w["text"].split(" ")[0] for w in item["words"]]      # "سكت جنة": the first word shows it
+    key = f"kelime {letter}"
+    groups = PAINT_TIMES.get(key, {"groups": [4.5, 2.0, 2.0, 2.0]})["groups"]
+    scene = s.open_scene("words", text=key, letter=letter, words=words, color=INK, rim=color_of(letter),
+                         heavy=letter in HEAVY, number=number)
+    s.wait(BRUSH_LEAD)
+    segs, spell = [round(s.t, 3)], []
+    s.wait(groups[0] + 0.1)
+    s.play(item["sound"], target="iso")
+    s.wait(NAME_AFTER)
+    for k, w in enumerate(words):
+        segs.append(round(s.t, 3))
+        s.wait(groups[k + 1] + SPELL_LEAD)
+        said = []
+        for i, sound in enumerate(spelled_names(w)):
+            if i:
+                s.wait(SPELL_GAP)
+            start = s.play(sound, target=f"word:{k}")
+            said.append([round(start, 3), round(s.t, 3)])
+        spell.append(said)
+        s.wait(WORD_AFTER)
+    scene["segs"], scene["spell"] = segs, spell
+    s.wait(0.5)
     s.close_scene(scene)
 
 
@@ -664,9 +768,9 @@ def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) ->
         elif "syllables" in item:
             build_segment(s, item, i)
         elif "words" in item:
-            words_segment(s, item, i)
+            (paper_words_segment if paper else words_segment)(s, item, i)
         elif "forms" in item:
-            triple_segment(s, item, i)
+            (paper_triple_segment if paper else triple_segment)(s, item, i)
         else:
             letter_segment(s, item, i, marked, paper)
 

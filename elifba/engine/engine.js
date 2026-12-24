@@ -572,7 +572,7 @@
     g.scale(PLAN_SCALE, PLAN_SCALE);
     g.font = fontFor; g.direction = sp.dir; g.textAlign = "left"; g.textBaseline = "alphabetic";
     g.fillStyle = "#fff";
-    g.fillText(sp.text, sp.ox, sp.oy);
+    if (sp.mask) g.drawImage(sp.mask, 0, 0); else g.fillText(sp.text, sp.ox, sp.oy);
     const d = g.getImageData(0, 0, w, h).data;
     const m = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) m[i] = d[i * 4 + 3] > 110 ? 1 : 0;
@@ -821,6 +821,14 @@
     "احد": [[[9.8, 0], [9.8, 10]],
             [[3.9, 6.2], [5, 5.2], [6.4, 6.3], [8, 6.4], [6.4, 6.3], [5, 8.5], [3.6, 9.3], [2.6, 8.5], [2.3, 7.3]],
             [[2.2, 2.6], [2.3, 7.3], [1.5, 8.5], [0.5, 9.1], [0, 7.3]]],
+    // ders 5 words
+    "امن": [[[9.8, 0], [10, 5], [9.85, 6.8]],
+            [[7.9, 5], [7.5, 3.9], [6.9, 4.3], [6.7, 5.4], [7.5, 5.7], [7.9, 5.2], [7.5, 5.7], [6.7, 5.4], [5, 6.3], [4.2, 5.3], [4.35, 6.6], [4.2, 8.5], [1.8, 10], [0, 8.5], [0.6, 6.3]]],
+    "سبل": [[[9.85, 3.2], [10, 5], [9.4, 5.6], [8.85, 4.1], [8.85, 5.2], [7.6, 6.2], [7.15, 4.9], [7.05, 5.8], [5.8, 6.3], [5.15, 4.9], [5.1, 5.8], [4, 6.3], [2.9, 5.6]],
+            [[2.75, 0], [2.85, 5.6], [2.8, 8.5], [1.1, 10], [0, 9], [0.4, 6.5]]],
+    "وطبع": [[[9.8, 4.8], [9.5, 3.7], [9, 4.2], [9, 5], [9.8, 5], [10, 6], [9.4, 8], [8.6, 8.5], [7.6, 8.1]],
+             [[5.5, 0], [5.65, 4.3], [5.45, 5.4]],
+             [[5.7, 4.3], [6.7, 3.5], [7.4, 3.2], [7.8, 3.8], [7.2, 4.9], [5.5, 5.5], [4.6, 5.5], [4.15, 4.4], [4.05, 5.1], [3, 5.5], [1.8, 5.1], [1.55, 3.8], [0.8, 3.8], [1.4, 4.4], [0.3, 6], [0, 7.8], [2, 10], [3.9, 9.5]]],
   };
   /** Where each syllable of a ders-3 word sits, as x on the STROKES grid (owner,
    *  2026-12-19: while the word is said, "point with the brush at where you are"). */
@@ -829,7 +837,102 @@
     "بدا": [8.2, 4.3, 0.4], "فتح": [9.3, 7, 2.2], "ختم": [8, 4.9, 0.8], "عدد": [8.5, 4.2, 0.9],
     "جعل": [8.2, 4.9, 1.3], "مثل": [9.5, 6.6, 1.8], "حذر": [8.2, 4.4, 2.1], "شجر": [8.8, 4.6, 1.9],
     "عبد": [8.5, 5.2, 1.2], "خلق": [8.2, 5, 2], "احد": [9.8, 5.5, 1.2],
+    "امن": [9.8, 7.3, 2], "سبل": [8.5, 5.1, 1.6], "وطبع": [9.2, 6.4, 4.1, 1.2],
   };
+  /** ders 2: how a letter is written inside a word, by shape and place ("i" begins, "m"
+   *  middle, "f" ends; a letter that joins nothing uses its own STROKES entry). */
+  const FORMS = (() => {
+    const F = {}, set = (letters, place, spec) => { for (const l of letters) F[l + place] = spec; };
+    set("ا", "f", [[[10, 10], [3, 8.5]], [[0.3, 0], [2, 8.5]]]);          // the joint, then the stem top-down
+    set("بتثني", "i", [[[7.5, 0], [10, 5], [0, 10]]]);                     // a tooth, down and on to the left
+    set("بتثني", "m", [[[10, 10], [5, 0], [0, 10]]]);                      // up the tooth, down, on
+    set("بتث", "f", [[[10, 8], [3.5, 10], [0, 6], [0.4, 0]]]);
+    set("جحخ", "i", [[[0, 1], [5.6, 4], [10, 3], [5.6, 4.2], [0, 10]]]);   // the head from its left hook, back, down to the joint
+    set("جحخ", "m", [[[10, 10], [7.5, 7], [8.5, 1.5]], [[0, 1], [4.5, 3], [8.8, 1.5], [4.5, 3.5], [0, 10]]]);
+    set("جحخ", "f", [[[10, 3], [7.5, 1.3], [8.7, 0]], [[1, 0.6], [4.6, 1], [8.7, 0], [4.6, 1.2], [0, 6.7], [5.5, 10], [10, 9.4]]]);
+    set("دذ", "f", [[[10, 10], [7.6, 7]], [[7, 0], [7.5, 7], [2, 10], [0, 8]]]);
+    set("رز", "f", [[[10, 0], [9.5, 3], [6.5, 7.5], [0, 10]]]);
+    set("سش", "i", [[[9.8, 0], [10, 6], [8.5, 8], [7, 4.3], [6.5, 8], [2.5, 7.3], [0, 10]]]);
+    set("سش", "m", [[[10, 9], [8.7, 0], [6, 0.5], [2, 0.8], [0, 10]]]);
+    set("سش", "f", [[[10, 3.3], [9, 1], [7.2, 1.3], [5.1, 2.6], [5, 8], [2.3, 10], [0, 8], [0.3, 4.5]]]);
+    // ص ض: the loop from its joint, up and round clockwise, back along the line; the notch, the tooth
+    set("صض", "i", [[[4.9, 5.6], [6.5, 1.8], [8.8, 0], [10, 2.5], [7.5, 6.3], [4.6, 6.7], [3.6, 6.8], [3.6, 10], [3.5, 6.6], [2.2, 6.6], [1.6, 4], [1.2, 6.2], [0, 6.9]]]);
+    set("صض", "m", [[[10, 6.4], [8, 6.4]], [[4.6, 6], [6.5, 1.5], [8.4, 0], [9.5, 3], [8, 6.3], [5, 6.3], [3.5, 6.8], [3.5, 10], [3.4, 6.6], [2, 6.2], [1.6, 4], [1.2, 6], [0, 6.6]]]);
+    set("صض", "f", [[[10, 4.2], [9, 4.2]], [[6.3, 3.6], [7.5, 1], [9, 0], [9.7, 1.6], [9, 3.9], [6.5, 4.2], [5.7, 4.3], [5.6, 6], [5.5, 4.2], [4.9, 2.4], [5, 5], [4.7, 8.3], [2, 10], [0, 8], [0.6, 4.6]]]);
+    // ط ظ: begun, the loop then the stem (as alone); joined, the stem first, the loop from its foot
+    set("طظ", "i", [[[2.4, 9], [4.5, 6.5], [8.5, 5.2], [10, 6], [8.5, 8.8], [3, 9.8], [0, 10]], [[1.2, 0], [1.6, 9]]]);
+    set("طظ", "m", [[[10, 8.2], [7, 8.2]], [[1.5, 0], [2, 7.5]], [[2, 7.6], [4.5, 5], [7, 4.2], [7.7, 6], [6.5, 7.8], [2, 8], [0.7, 8.2], [0.8, 10], [0.7, 8.2], [0, 8.2]]]);
+    set("طظ", "f", [[[10, 9.8], [8.5, 9.6]], [[3.5, 0], [4, 9]], [[4.2, 8.5], [5.5, 6], [8, 5], [9, 6.8], [7.8, 9], [4, 9.5], [0, 9.3]]]);
+    set("عغ", "i", [[[7.8, 0.5], [5, 0], [2, 4.5], [3.2, 7], [10, 4.2], [3.2, 7.2], [0, 10]]]);
+    set("عغ", "m", [[[10, 10], [6.5, 5], [7, 1], [4, 0], [2.5, 1.5], [5, 6], [0, 10]]]);
+    set("عغ", "f", [[[7.2, 2.8], [4.5, 1.8], [3, 0], [3.6, 1.7], [0, 5.5], [1.5, 8.8], [5.5, 10], [10, 9.3]]]);
+    // ف ق و and م: the head counter-clockwise from its right side, then the tail
+    set("فق", "i", [[[6.8, 3.2], [6, 0.5], [2, 0], [0, 2.5], [2, 4.2], [6.5, 3.8], [10, 5.5], [8, 9], [0, 10]]]);
+    set("فق", "m", [[[10, 10], [8, 8], [9, 4], [6.5, 0], [3.5, 4], [4, 8], [7, 8.6], [4, 8.8], [0, 10]]]);
+    set("ف", "f", [[[10, 7.6], [8.2, 6.8], [9.3, 4], [8.7, 0], [7.5, 3.5], [7.7, 7], [3.4, 10], [0, 7.5], [0.3, 3.3]]]);
+    set("ق", "f", [[[9.5, 2.5], [8, 0], [6.7, 1.7], [8, 3.3], [10, 3.9], [9, 7.6], [3.6, 10], [0, 7], [1, 2.9]]]);
+    set("و", "f", [[[9.4, 2.6], [7.7, 0], [5.8, 1.7], [6.8, 3.3], [10, 3.7], [7.7, 7.4], [3, 10], [0, 9.5]]]);
+    set("م", "i", [[[10, 4], [8, 0], [5, 4.5], [7, 7.7], [10, 5], [7, 7.7], [4.5, 6.5], [0, 10]]]);
+    set("م", "m", [[[10, 10], [6.5, 6], [5, 0], [2.7, 4], [4.5, 9], [6.5, 7], [4.5, 9], [0, 9.5]]]);
+    set("م", "f", [[[10, 1], [5, 0.3], [4.7, 2.2], [4.6, 0.3], [1, 1.5], [0, 10]]]);
+    // ك: the arm from its top, down the slant, on along the line
+    set("ك", "i", [[[10, 0], [0, 3.9], [5, 7], [4, 9], [0, 10]]]);
+    set("ك", "m", [[[10, 10], [5, 7.5]], [[9.2, 0], [0.7, 4], [5, 7.5], [4, 9.5], [0, 10]]]);
+    set("ك", "f", [[[10, 8.5], [8.7, 7.6]], [[8.4, 0], [8.7, 7.6], [3, 10], [0, 8.5], [0, 6.5]], [[4.4, 1.7], [3.8, 2.8], [4.6, 4], [4.1, 5.4], [3.4, 5.5]]]);
+    set("ل", "i", [[[7, 0], [10, 8], [0, 10]]]);
+    set("ل", "m", [[[10, 10], [5, 8]], [[5, 0], [5.2, 8], [0, 10]]]);
+    set("ل", "f", [[[10, 6], [7.9, 5.8]], [[7.8, 0], [7.9, 6], [7.5, 8.7], [3.2, 10], [0, 8.5], [0.6, 6.7]]]);
+    set("ن", "f", [[[9.7, 0], [9.5, 6], [4, 10], [0, 7], [0.7, 1.4]]]);
+    F["هi"] = null;                                   // the shape of هـ alone: its own entry
+    set("ه", "m", [[[10, 5.5], [5, 5.2], [2.6, 3.5], [4.5, 0.3], [7, 0.8], [4.8, 4.5], [3, 5]], [[7.2, 6.5], [7.5, 8.5], [5.5, 10], [2.3, 6.2]], [[3, 5], [0, 5.5]]]);
+    set("ه", "f", [[[9.5, 10], [6.3, 6], [5.8, 0], [0, 6], [1, 9], [5, 7.5], [9, 9.5]]]);
+    set("ى", "f", [[[10, 0], [6.5, 2.5], [6.5, 4.5], [9.3, 6.5], [8.5, 8.5], [4.5, 10], [0.6, 8.5], [1, 0.3]]]);
+    return F;
+  })();
+  /** The numerals as children are taught to write them: from the top; 9's loop first and
+   *  then its tail, 8 as an S and back up, 4 and 5 in two strokes, 1's foot last. */
+  const DIGITS = {
+    0: [[[5, 0], [0, 5], [5, 10], [10, 5], [5.4, 0]]],
+    1: [[[0, 0.5], [4.5, 0], [5.4, 2], [5.4, 9.3]], [[0.8, 10], [10, 10]]],
+    2: [[[0, 0.4], [5, 0], [9.6, 2.5], [6, 6.2], [2, 9.6], [10, 10]]],
+    3: [[[0, 0.3], [5, 0], [9.2, 2], [7.5, 4.5], [4, 4.9], [8, 5.2], [10, 8], [6, 10], [0, 9.6]]],
+    4: [[[8, 0], [3, 3], [0, 8.5], [10, 9]], [[8, 0], [8, 5], [8, 10]]],
+    5: [[[1.5, 0], [0, 1], [0, 4.2], [6, 4.7], [10, 7], [7, 9.8], [0, 9.6]], [[1.5, 0], [7.8, 0]]],
+    6: [[[9.6, 0.3], [5, 0], [0.7, 2.5], [0, 5.5], [1.5, 9], [5, 10], [9.5, 8.5], [10, 6.5], [7, 4.3], [1, 5.6]]],
+    7: [[[0, 0], [9.5, 0], [8.5, 3.5], [2, 10]]],
+    8: [[[9, 1.5], [5, 0], [0.8, 2], [2.3, 4.9], [7.8, 5], [10, 7.7], [5, 10], [0, 7.7], [2, 5.1], [7.8, 4.9], [9.5, 2.5], [8.8, 1.2]]],
+    9: [[[9, 1.5], [6, 0], [0.6, 1.5], [0, 3.3], [3.5, 5.7], [9, 4.5], [9, 1.5], [10, 5], [8.5, 9], [3, 10], [0.5, 9.7]]],
+  };
+  // ---- a word taken apart into one letter and the rest (ders 2 paints only that letter)
+  const NO_LEFT_JOIN = new Set([..."ادذرزوأإآؤةىء"]);
+  const ZWJ = "\u200d";
+  function wordParts(raw, size) {
+    const key = `${raw}|${size}`;
+    if (wordParts[key]) return wordParts[key];
+    const at = raw.indexOf("{"), word = raw.replace(/[{}]/g, ""), L = [...word], ti = [...raw.slice(0, at)].length;
+    const font = `700 ${size}px Scheherazade`, sp = clay(word, { font, color: WC_INK, depth: 0 });
+    const g0 = document.createElement("canvas").getContext("2d"); g0.font = font; g0.direction = "rtl";
+    const adv = (txt) => (txt ? g0.measureText(txt).width : 0), total = adv(word);
+    const before = (i) => i > 0 && !NO_LEFT_JOIN.has(L[i - 1]), after = (i) => i < L.length - 1 && !NO_LEFT_JOIN.has(L[i]);
+    const form = (i) => (before(i) ? ZWJ : "") + L[i] + (after(i) ? ZWJ : "");
+    const left = (i) => sp.ox + total - adv(L.slice(0, i).join("") + (before(i) ? ZWJ : "")) - adv(form(i));
+    const canvas = (draw) => { const c = document.createElement("canvas"); c.width = sp.c.width; c.height = sp.c.height;
+      const g = c.getContext("2d"); g.font = font; g.direction = "rtl"; g.textAlign = "left"; g.textBaseline = "alphabetic";
+      g.fillStyle = g.strokeStyle = "#fff"; g.lineJoin = "round"; g.lineWidth = 2; draw(g); return c; };
+    // the letter held to the word's own ink; what is painted reaches 6 px over the seam, or
+    // two ragged paint edges leave a white slit and the word falls apart
+    const cutOut = (lw) => canvas((g) => { g.lineWidth = lw; g.fillText(form(ti), left(ti), sp.oy); g.strokeText(form(ti), left(ti), sp.oy);
+      g.globalCompositeOperation = "destination-in"; g.fillText(word, sp.ox, sp.oy); });
+    const exact = cutOut(2), letter = cutOut(12);
+    const rest = canvas((g) => { g.fillText(word, sp.ox, sp.oy); g.globalCompositeOperation = "destination-out"; g.drawImage(exact, 0, 0); g.drawImage(exact, 0, 0); });
+    const where = after(ti) ? (before(ti) ? "m" : "i") : before(ti) ? "f" : "";
+    const part = (mask, name, form2) => ({ ...sp, mask, touch: name === "letter" && where ? rest : null,
+      // a head or tooth whose joint is too short to have a stroke of its own: the paint reaches it
+      reach: name === "letter" && where === "f" && "نرزوق".includes(L[ti]) ? 2.6 : 1.75, text: `${raw}|${name}`, markless: null, form: form2 });
+    const xs = L.map((_, i) => [left(i), left(i) + adv(form(i))]);
+    return (wordParts[key] = { sp, letter: part(letter, "letter", `${L[ti]}${where}`), rest: part(rest, "rest", "rest"), xs, L, ti,
+      iso: !where });
+  }
   const strokeKey = (text) => text.replace(/[ً-ْٰ]/g, "");
   /** STROKES made into pen paths on one mask: each waypoint snapped to the body's skeleton,
    *  the skeleton followed between them (shortest way, 8-neighbours), a lift where the
@@ -932,7 +1035,7 @@
       // a word or line (byX) is written in reading order; a single letter body first, then its dots
       if (byX) info.sort((a, b) => (ltr ? a.cx - b.cx : b.cx - a.cx));
       else info.sort((a, b) => ((b.n > big * 0.3) - (a.n > big * 0.3)) || (b.cx - a.cx) || (a.cy - b.cy));
-      const spec = kind === "body" && !ltr && STROKES[strokeKey(sp.text)];
+      const spec = kind === "body" && !ltr && (sp.form ? FORMS[sp.form] || STROKES[sp.form === "هi" ? "هـ" : sp.form] : STROKES[strokeKey(sp.text)]);
       if (spec) {
         // the body as the hand writes it, then the dots: in a word all of them after the
         // skeleton, left to right on the pen's way back; in a letter top first, then left
@@ -941,6 +1044,12 @@
         // or a touching pair, thins to a stub
         const isBody = (c) => c.n > big * 0.3 || (c.n > big * 0.1 && thin(c.px, mk.w, mk.h).length > 1.5 * Math.sqrt(c.n));
         for (const c of info) c.body = isBody(c);
+        // a tooth is no bigger than its dots: in a word the body is what touches its neighbour
+        if (sp.touch && sp.form !== "كf") {
+          const near = maskOf({ ...sp, mask: sp.touch }, sp.font).m;
+          const touches = (c) => c.px.some((j) => { for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (near[j + dy * mk.w + dx]) return true; return false; });
+          if (info.some(touches)) for (const c of info) c.body = touches(c);
+        }
         const body = info.filter((c) => c.body);
         const ss = specStrokes(spec, body, mk, d);
         plansMissed[sp.text] = ss.missed;
@@ -966,9 +1075,13 @@
         }
         info.sort((a, b) => (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0 ? a.cy - b.cy : a.cx - b.cx));
       }
+      if (kind === "body" && ltr && /^[0-9]+$/.test(sp.text) && info.length === sp.text.length) {
+        info.forEach((c, i) => { for (const path of specStrokes(DIGITS[sp.text[i]], [c], mk, d)) strokes.push({ kind: "body", path }); });
+        info.length = 0;
+      }
       for (const c of info) {
         let path = smoothPath(trace(thin(c.px, mk.w, mk.h), d, mk.w, ltr));
-        if (!ltr) path = kind === "mark" && barPath(c.px, d, mk.w) || writeOrder(path);
+        if (!ltr) path = (kind === "mark" || sp.asMark) && barPath(c.px, d, mk.w) || writeOrder(path);
         if (!path.length) {
           // a small dot can thin away to nothing (ث's top dot in a word did, and was never
           // painted): one dab at its thickest point
@@ -976,7 +1089,20 @@
           for (const j of c.px) if (d[j] > d[best]) best = j;
           path = [[(best % mk.w) / PLAN_SCALE, ((best / mk.w) | 0) / PLAN_SCALE, d[best] / PLAN_SCALE, 0]];   // sprite pixels, as trace() gives
         }
-        if (path.length) strokes.push({ kind: c.n > big * 0.3 ? kind : (kind === "body" ? "dot" : kind), path });
+        // beside a tooth a dot is as big as the body: in a word, what is not the body is a dot
+        // (ن's dot in نظر went as a one-point stroke and was never painted)
+        // small, a touching pair thins to a stub of a few points: known by its shape instead
+        // (twice as wide as high), and given two points to press at
+        let pair = false;
+        if ((sp.form || (sp.small && spec)) && kind === "body") {
+          let xa = 1e9, xb = -1e9, ya = 1e9, yb = -1e9;
+          for (const j of c.px) { const x = j % mk.w, y = (j / mk.w) | 0; xa = Math.min(xa, x); xb = Math.max(xb, x); ya = Math.min(ya, y); yb = Math.max(yb, y); }
+          const bw = xb - xa + 1, bh = yb - ya + 1;
+          pair = c.n < (sp.form ? 400 : 900) && bw > 1.6 * bh && bw < 2.6 * bh;
+          if (pair) { const r = bh / 2 / PLAN_SCALE, y = (ya + yb + 1) / 2 / PLAN_SCALE;
+            path = [[xa / PLAN_SCALE + r, y, r * 0.8, 0], [(xb + 1) / PLAN_SCALE - r, y, r * 0.8, 0]]; }
+        }
+        if (path.length) strokes.push({ pair, kind: sp.asMark ? "body" : pair || spec && sp.form ? "dot" : c.n > big * 0.3 ? kind : (kind === "body" ? "dot" : kind), path });
       }
     };
     addComps(body, "body");
@@ -1834,6 +1960,21 @@
     let out = [];
     if (sc.type === "letter" && sc.count) {
       out = numberPieces(sc);
+    } else if (sc.type === "letter" && sc.mark && typeof sc.mark === "object") {
+      // ders 5: a word with different harakat, each in its own colour: the body and its dots
+      // first, then the harakat colour by colour, right to left within a colour
+      let size = 560;
+      const make = (z) => clay(sc.text, { color: WC_INK, mark: sc.mark, depth: 0, font: `700 ${z}px Scheherazade` });
+      if (make(size).inkW > 860) size = Math.floor(size * 860 / make(size).inkW);
+      if (make(size).inkH > 690) size = Math.floor(size * 690 / make(size).inkH);      // وَطُبِعَ: a damme over a stem, a kesra under a dot
+      const sp = make(size), at = { x: SHEET.cx, y: SHEET.cy + (make(size).inkH > 600 ? -12 : 20) };
+      out = [{ sp: { ...sp, font: sp.markless, markless: null }, body: WC_INK, mark: null, ...at, byX: false }];
+      for (const [h, col] of Object.entries(sc.mark)) {
+        const m = document.createElement("canvas"); m.width = sp.c.width; m.height = sp.c.height;
+        const g = m.getContext("2d"); g.font = sp.font.replace("Scheherazade", HAREKE_FONT[h]); g.direction = "rtl"; g.textAlign = "left"; g.fillStyle = "#fff";
+        g.fillText(sc.text, sp.ox, sp.oy);
+        out.push({ sp: { ...sp, markless: null, mask: m, text: `${sc.text}|${h}`, asMark: true }, body: DEEP[col] || col, mark: null, ...at, byX: true });
+      }
     } else if (sc.type === "letter") {
       const mark = sc.mark ? DEEP[sc.mark] || sc.mark : null;
       const opts = { color: sc.mark ? WC_INK : sc.rim, mark: sc.mark, depth: 0 };
@@ -1842,6 +1983,33 @@
       if (probe.inkW > 860) size = Math.floor(size * 860 / probe.inkW);
       out = [{ sp: clay(sc.text, { ...opts, font: `700 ${size}px Scheherazade` }), body: sc.mark ? WC_INK : sc.rim,
                mark, x: SHEET.cx, y: SHEET.cy + 20, byX: false }];
+    } else if (sc.type === "triple") {
+      // ders 3 and 5: three letters side by side, right to left, already in ink (the child
+      // knows them from ders 1); the brush paints what is new, each letter's hareke
+      const cell = 330, texts = sc.forms.map((f) => f.text);
+      const make = (txt, i, size) => clay(txt, { color: WC_INK, mark: sc.forms[i].mark, depth: 0, font: `700 ${size}px Scheherazade` });
+      const wide = Math.max(...texts.map((txt, i) => make(txt, i, 400).inkW));
+      const size = Math.min(400, Math.floor(400 * 292 / wide));
+      out = texts.map((txt, i) => {
+        const sp = Object.assign(make(txt, i, size), { small: true }), plan = paintPlan(sp, false);
+        // one baseline for all three: a sprite's middle moves with its mark
+        return { sp, plan, body: WC_INK, mark: DEEP[sc.forms[i].mark] || sc.forms[i].mark, pre: plan.map((st) => st.kind !== "mark"),
+                 x: SHEET.cx + (1 - i) * cell, y: SHEET.cy + 70 + sp.ay - sp.oy };
+      });
+    } else if (sc.type === "words") {
+      // ders 2: the letter at the right, painted whole; at the left three words one under
+      // another, in ink but for this letter, which the brush adds where it stands
+      const one = clay(sc.letter, { color: sc.rim, depth: 0, font: "700 330px Scheherazade" });
+      out = [{ sp: one, body: sc.rim, mark: null, x: SHEET.cx + 330, y: SHEET.cy + 40 + one.ay - one.oy, byX: false }];
+      const wide = Math.max(...sc.words.map((w) => wordParts(w, 200).sp.inkW));
+      const size = Math.min(212, Math.floor(200 * 560 / wide));
+      sc._parts = sc.words.map((w) => wordParts(w, size));
+      sc._parts.forEach((pt, k) => {
+        const x = SHEET.cx - 205, y = SHEET.cy - 238 + k * 256 + pt.sp.ay - pt.sp.oy;
+        const plan = paintPlan(pt.rest, true);
+        out.push({ sp: pt.rest, plan, body: WC_INK, mark: null, x, y, done: true });
+        out.push({ sp: pt.letter, body: sc.rim, mark: null, x, y, byX: false, word: k });
+      });
     } else if (sc.type === "besmele") {
       // its harakat in their own channel: traced as strokes, never dabbed round (a round
       // kasra under ح would read الرَّجيم, "the accursed")
@@ -1932,7 +2100,7 @@
     };
     // one dot, or two when a pair touches at this size (ت's pair is one component; ث's
     // third dot stays apart, and paintPlan keeps it even when it thins away)
-    const out = st.len > 1.2 * rMax && n >= 8 ? cluster(2) : cluster(1);
+    const out = st.pair || (st.len > 1.2 * rMax && n >= 8) ? cluster(2) : cluster(1);
     // stacked: the top one first; side by side: the left one first (two hands did so)
     out.sort((a, b) => (Math.abs(a.c[1] - b.c[1]) > Math.max(a.rad, b.rad) ? a.c[1] - b.c[1] : a.c[0] - b.c[0]));
     return (st._dabs = out);
@@ -1953,6 +2121,7 @@
       const ev = [{ type: "rest", dur: 0, t0: sc.start, t1: sc.start }];
       return (sc._brush = { ev, end: sc.start, natural: 0, endColor: prev ? prev.endColor : null, startColor: prev ? prev.endColor : null });
     }
+    if (sc.type === "words") return (sc._brush = planWords(sc, prev));
     const ev = [];
     let pose = { ...REST }, color = prev ? prev.endColor : null;
     const travel = (to) => {
@@ -1963,6 +2132,7 @@
     pieces.forEach((pc, pi) => {
       if (pc.done) return;                          // arrives painted (a full ten-frame)
       pc.plan.forEach((st, si) => {
+        if (pc.pre && pc.pre[si]) return;           // this stroke arrives painted
         const col = st.kind === "mark" ? pc.mark : pc.body;
         if (col !== color || first) {
           if (color && col !== color && !first) {          // a new colour within a letter: rinse first
@@ -1990,7 +2160,7 @@
     ev.push({ type: "rest", dur: 0 });
     // fit the performance into the scene's window, speeding it up if it would not fit
     let w0, w1;
-    if (sc.type === "letter") { w0 = sc.paint ? sc.paint[0] : sc.start + 0.6; w1 = sc.paint ? sc.paint[1] : sc.start + 8.6; }
+    if (sc.type === "letter" || sc.type === "triple") { w0 = sc.paint ? sc.paint[0] : sc.start + 0.6; w1 = sc.paint ? sc.paint[1] : sc.start + 8.6; }
     else if (sc.type === "besmele") { w0 = sc.start + 0.4; w1 = sc.end - 0.6; }
     else if (sc.type === "title") { w0 = sc.start + 0.55; w1 = sc.end - 0.25; }
     else { w0 = sc.start + 0.6; w1 = sc.start + 4.2; }
@@ -2000,6 +2170,7 @@
     for (const e of ev) { e.t0 = t; t += e.dur * k; e.t1 = t; }
     const pts = sc.said && pieces[0] && pieces[0].plan.points;
     if (pts) t = pointAlong(sc, ev, pieces[0], pts);
+    if (sc.type === "triple") t = pointForms(sc, ev, pieces);
     return (sc._brush = { ev, end: t, natural, endColor: color, startColor: prev ? prev.endColor : null });
   }
   /** Owner, 2026-12-19: while a word is said syllable by syllable, "point with the brush
@@ -2012,8 +2183,8 @@
     while (ev.length && ev[ev.length - 1].type !== "stroke" && ev[ev.length - 1].type !== "dab") ev.pop();
     const at = pts.map(([x, y]) => ({ x: pc.x - pc.sp.ax + x, y: pc.y - pc.sp.ay + y, z: POINT_Z, el: POINT_EL, az: POINT_AZ }));
     const last = ev[ev.length - 1];
-    let pose = last ? hoverAt(...(() => { const st = pc.plan[last.stroke], q = isDab(st) ? dabsOf(st).slice(-1)[0].c : runOf(st).main.slice(-1)[0];
-      return [pc.x - pc.sp.ax + q[0], pc.y - pc.sp.ay + q[1]]; })()) : { ...REST };
+    let pose = last ? hoverAt(...(() => { const lp = sc._pieces[last.piece], st = lp.plan[last.stroke], q = isDab(st) ? dabsOf(st).slice(-1)[0].c : runOf(st).main.slice(-1)[0];
+      return [lp.x - lp.sp.ax + q[0], lp.y - lp.sp.ay + q[1]]; })()) : { ...REST };
     let t = last ? last.t1 : sc.start;
     const hold = (until) => { if (until > t + 1e-3) { ev.push({ type: "hold", at: pose, dur: until - t, t0: t, t1: until }); t = until; } };
     const move = (to, arrive, d) => {
@@ -2027,6 +2198,81 @@
       if (hi < hearings.length - 1) move(at[0], end + 0.9, 0.5);        // ready under the first letter
       else move({ ...REST }, end + 0.75, 0.6);
     });
+    ev.push({ type: "rest", dur: 0, t0: t, t1: t });
+    return t;
+  }
+  /** ders 2's sheet: the letter alone, then in each word; after each word the brush stands
+   *  under its letters in turn while they are named (``sc.spell``). ``sc.segs`` says when the
+   *  brush sets out for each of the four paintings; how long each takes (``groups``) follows
+   *  from the geometry alone, so paint_times.py can measure it before the storyboard is timed. */
+  function planWords(sc, prev) {
+    const pieces = piecesOf(sc), ev = [], groups = [], col = sc.rim;
+    let pose = { ...REST }, t = sc.segs ? sc.segs[0] : sc.start;
+    const add = (e) => { e.t0 = t; t += e.dur; e.t1 = t; ev.push(e); };
+    const travel = (to, dur) => { const d = Math.hypot(to.x - pose.x, to.y - pose.y) + Math.abs(to.z - pose.z);
+      add({ type: "travel", from: pose, to, dur: dur || 0.18 + 0.1 * Math.log2(1 + d / 50) }); pose = to; };
+    const wait = (until) => { if (until > t + 1e-3) add({ type: "hold", at: pose, dur: until - t }); };
+    const painted = pieces.map((pc, pi) => [pc, pi]).filter(([pc]) => !pc.done);
+    painted.forEach(([pc, pi], g) => {
+      if (sc.segs && ev.length) wait(sc.segs[g]);
+      const t0 = t, scr = (q) => ({ x: pc.x - pc.sp.ax + q[0], y: pc.y - pc.sp.ay + q[1] });
+      if (!g) { const pan = panOf(col), over = hoverAt(pan.x, pan.y, DIM3.bottle.top + 40); travel(over); add({ type: "dip", at: pan, color: col, dur: DIP }); }
+      pc.plan.forEach((st, si) => {
+        const dab = isDab(st), run = dab ? null : runOf(st), dabs = dab ? dabsOf(st) : null;
+        const a = scr(dab ? dabs[0].c : run.main[0]), b = scr(dab ? dabs[dabs.length - 1].c : run.main[run.main.length - 1]);
+        travel(hoverAt(a.x, a.y));
+        // a short joint is a short stroke: half a second at least was for a whole mark
+        add({ type: dab ? "dab" : "stroke", piece: pi, stroke: si, color: col,
+              dur: dab ? dabs.length * (TOUCH + LIFT + DAB_SECONDS) : TOUCH + LIFT + Math.max(0.3, run.len / STROKE_SPEED) });
+        pose = hoverAt(b.x, b.y);
+      });
+      groups.push(+(t - t0).toFixed(3));
+      if (!g) return;
+      const pts = wordPoints(sc, pc);
+      pts.forEach((q, i) => {
+        const to = { ...q, z: POINT_Z, el: POINT_EL, az: POINT_AZ }, at = sc.spell ? sc.spell[g - 1][i][0] - 0.04 : 0, d = i ? 0.26 : 0.4;
+        if (sc.spell) wait(at - d);
+        travel(to, sc.spell ? Math.max(0.12, at - t) : d);
+      });
+      if (sc.spell) wait(sc.spell[g - 1][pts.length - 1][1] + 0.1);
+    });
+    const last = [...ev].reverse().find((e) => e.type === "stroke" || e.type === "dab");
+    travel({ ...REST });
+    add({ type: "rest", dur: 0 });
+    return { ev, end: t, natural: groups.reduce((a, b) => a + b, 0), groups, endColor: col, startColor: prev ? prev.endColor : null };
+  }
+  /** Under each letter of a word, clear of its dots and bowls. */
+  function wordPoints(sc, pc) {
+    const pt = sc._parts[pc.word], mk = maskOf(pt.sp, pt.sp.font), out = [];
+    pt.xs.forEach(([a, b], i) => {
+      const cx = (a + b) / 2, half = 0.3 * (b - a);
+      let low = 0;
+      for (let y = 0; y < mk.h; y++) for (let x = Math.max(0, Math.round((cx - half) * PLAN_SCALE)); x <= Math.min(mk.w - 1, Math.round((cx + half) * PLAN_SCALE)); x++)
+        if (mk.m[y * mk.w + x]) low = Math.max(low, y);
+      out.push({ x: pc.x - pc.sp.ax + cx, y: pc.y - pc.sp.ay + low / PLAN_SCALE + 34 });
+    });
+    return out;
+  }
+  /** The same for three forms side by side: each was said as its hareke was painted; when
+   *  they are said again in a row, the brush stands under each in turn. */
+  function pointForms(sc, ev, pieces) {
+    while (ev.length && ev[ev.length - 1].type !== "stroke" && ev[ev.length - 1].type !== "dab") ev.pop();
+    const at = pieces.map((pc) => ({ x: pc.x, y: pc.y - pc.sp.ay + 28 + pc.sp.inkH + POINT_BELOW * 0.7, z: POINT_Z, el: POINT_EL, az: POINT_AZ }));
+    const last = ev[ev.length - 1], q = runOf(pieces[last.piece].plan[last.stroke]).main.slice(-1)[0], pc = pieces[last.piece];
+    let pose = hoverAt(pc.x - pc.sp.ax + q[0], pc.y - pc.sp.ay + q[1]), t = last.t1;
+    const move = (to, arrive, d) => {
+      const t0 = Math.max(t, arrive - d), t1 = Math.max(t0 + 0.12, arrive);
+      if (t0 > t + 1e-3) ev.push({ type: "hold", at: pose, dur: t0 - t, t0: t, t1: t0 });
+      ev.push({ type: "travel", from: pose, to, dur: t1 - t0, t0, t1 }); pose = to; t = t1;
+    };
+    const again = [0, 1, 2].map((k) => beatsIn(`form:${k}`, sc.start, sc.end + 0.01)[1]);
+    if (again.every(Boolean)) {
+      move(at[0], Math.max(last.t1 + 1.1, again[0].t - 0.6), 0.7);
+      again.forEach((b, k) => { if (k) move(at[k], b.t - 0.04, 0.3); });
+      t = Math.max(t, again[2].t + again[2].dur + 0.15);
+      ev.push({ type: "hold", at: pose, dur: t - ev[ev.length - 1].t1, t0: ev[ev.length - 1].t1, t1: t });
+    }
+    move({ ...REST }, t + 0.6, 0.6);
     ev.push({ type: "rest", dur: 0, t0: t, t1: t });
     return t;
   }
@@ -2083,7 +2329,7 @@
     const plan = brushPlan(sc), { ev } = plan, pieces = piecesOf(sc);
     if (PREPAINTED.has(sc.type))
       return { fr: pieces.map((pc) => pc.plan.map(() => 1)), wet: null, pose: restPose(plan.startColor, plan.startColor ? 0.7 : 0) };
-    const fr = pieces.map((pc) => pc.plan.map(() => 0));
+    const fr = pieces.map((pc) => pc.plan.map((st, si) => (pc.pre && pc.pre[si] ? 1 : 0)));
     const wet = pieces.map((pc) => pc.plan.map(() => null));
     let paint = plan.startColor, load = plan.startColor ? 0.7 : 0;
     let pose = restPose(paint, load);
@@ -2205,7 +2451,7 @@
       u = (k - fT) / (1 - fT - fL);
       let lo = 0, hi = mn - 1;
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= u) lo = mid; else hi = mid; }
-      fi = lo + clamp((u - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo]));
+      fi = Math.min(mn - 1, lo + clamp((u - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo])));   // a joint can be a single point
     }
     const i0 = Math.floor(fi), i1 = Math.min(mn - 1, i0 + 1), s = fi - i0;
     const q = [lerp(mpts[i0][0], mpts[i1][0], s), lerp(mpts[i0][1], mpts[i1][1], s), lerp(mpts[i0][2], mpts[i1][2], s)];
@@ -2278,7 +2524,8 @@
     g.direction = sp.dir; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff";
     g.lineJoin = "round"; g.lineWidth = 3;
     const draw = (font) => { g.font = font; g.fillText(sp.text, sp.ox, sp.oy); g.strokeText(sp.text, sp.ox, sp.oy); };
-    if (sp.shape) { for (const q of sp.shape) { g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.fill(); } }
+    if (sp.mask) g.drawImage(sp.mask, 0, 0);
+    else if (sp.shape) { for (const q of sp.shape) { g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.fill(); } }
     else if (which === "body") draw(sp.markless || sp.font);
     else {
       draw(sp.font);
@@ -2374,7 +2621,7 @@
             drawn++;
             const load = 1 - 0.32 * (along / total);
             const v = Math.round(255 * load);
-            g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 2 * pts[i][2] * 1.3;
+            g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 2 * pts[i][2] * (sp.form ? sp.reach || 1.75 : 1.3);   // in a word: over the joint too
             g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); g.stroke();
           }
           if (!drawn) { const q = run.main[0]; g.fillStyle = "#fff"; g.beginPath(); g.arc(q[0], q[1], q[2] * 1.3, 0, 7); g.fill(); }
@@ -2452,7 +2699,7 @@
     return out;
   }
 
-  const paperScenes = scenes.filter((x) => ["besmele", "title", "letter", "outro"].includes(x.type));
+  const paperScenes = scenes.filter((x) => ["besmele", "title", "letter", "triple", "words", "outro"].includes(x.type));
   function drawSheetScene(g, sc, t, dx, finished) {
     g.save(); g.shadowColor = "rgba(40,20,5,0.45)"; g.shadowBlur = 26; g.shadowOffsetY = 12; g.shadowOffsetX = 6;
     g.drawImage(sheet(), SHEET.cx - SHEET.w / 2 + dx, SHEET.cy - SHEET.h / 2); g.restore();
@@ -2571,6 +2818,43 @@
       strokes: (pc.plan || []).map((st) => ({ kind: st.kind,
         path: st.path.filter((q, i) => i % 2 === 0 || q[3] || i === st.path.length - 1).map((q) => [Math.round(q[0]), Math.round(q[1]), q[3] ? 1 : 0]) })),
       missed: plansMissed[pc.sp.text] })) }));
+  // for probes: the letter forms of ders 2, their strokes and the word they stand in
+  window.__missed = () => plansMissed;
+  /** For the test: how much of every connected part of every glyph is covered by paint once a
+   *  sheet is finished. A dot left out makes another letter. */
+  /** ders 2: the largest unpainted patch of each finished word (letter and rest together),
+   *  in full-size pixels: a slit at a joint shows here. */
+  window.__slits = () => paperScenes.filter((sc) => sc.type === "words").flatMap((sc) => { piecesOf(sc); return sc._parts.map((pt, k) => {
+    const c = document.createElement("canvas"); c.width = pt.sp.c.width; c.height = pt.sp.c.height;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = "multiply";
+    for (const pc of piecesOf(sc).filter((q) => q.sp.text === pt.rest.text || q.sp.text === pt.letter.text))
+      g.drawImage(wcLayer(pc, pc.plan.map(() => 1), null, null, pc.x - pc.sp.ax, pc.y - pc.sp.ay), 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, f = document.createElement("canvas"); f.width = c.width; f.height = c.height;
+    const fg = f.getContext("2d"); fg.font = pt.sp.font; fg.direction = "rtl"; fg.textAlign = "left"; fg.fillText(pt.sp.text, pt.sp.ox, pt.sp.oy);
+    const fd = fg.getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(c.width * c.height);
+    for (let i = 0; i < m.length; i++) m[i] = fd[i * 4 + 3] > 200 && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 215 ? 1 : 0;
+    return { word: sc.words[k], slit: Math.max(0, ...components(m, c.width, c.height).map((q) => q.length)) };
+  }); });
+  window.__coverage = () => paperScenes.filter((sc) => ["letter", "triple", "words"].includes(sc.type)).flatMap((sc) => {
+    const out = [];
+    for (const pc of piecesOf(sc)) {
+      if (pc.sp.shape) continue;
+      const L = wcLayer(pc, pc.plan.map(() => 1), null, null, pc.x - pc.sp.ax, pc.y - pc.sp.ay);
+      const c = document.createElement("canvas"), mk = maskOf(pc.sp, pc.sp.font); c.width = mk.w; c.height = mk.h;
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, mk.w, mk.h); g.globalCompositeOperation = "multiply";
+      g.scale(PLAN_SCALE, PLAN_SCALE); g.drawImage(L, 0, 0);
+      const d = g.getImageData(0, 0, mk.w, mk.h).data;
+      for (const px of components(mk.m, mk.w, mk.h)) {
+        if (px.length < 6) continue;
+        const hit = px.filter((j) => Math.min(d[j * 4], d[j * 4 + 1], d[j * 4 + 2]) < 225).length;
+        out.push({ text: pc.sp.text, n: px.length, painted: +(hit / px.length).toFixed(2) });
+      }
+    }
+    return out;
+  });
+  window.__forms = () => paperScenes.filter((sc) => sc.type === "words").flatMap((sc) => piecesOf(sc).filter((pc) => pc.word !== undefined).map((pc) => ({
+    word: sc.words[pc.word], form: pc.sp.form, w: pc.sp.c.width, h: pc.sp.c.height, img: sc._parts[pc.word].sp.c.toDataURL(), mask: pc.sp.mask.toDataURL(),
+    strokes: pc.plan.map((st) => ({ kind: st.kind, dab: isDab(st), path: st.path.map((q) => [+q[0].toFixed(1), +q[1].toFixed(1), q[3] ? 1 : 0]) })) })));
   window.__skel = () => paperScenes.filter((sc) => sc.type === "letter" && !sc.count).map((sc) => {
     const pc = piecesOf(sc)[0], sp = pc.sp, mk = maskOf(sp, sp.markless || sp.font);
     const comps = components(mk.m, mk.w, mk.h).filter((px) => px.length >= 4);
@@ -2581,7 +2865,9 @@
     const { ev, end } = brushPlan(sc);
     const strokes = ev.filter((e) => e.type === "stroke" || e.type === "dab");
     const iLast = ev.lastIndexOf(strokes[strokes.length - 1]);
-    return { type: sc.type, start: sc.start, text: sc.text || null, lastStroke: strokes.length ? strokes[strokes.length - 1].t1 : null, rest: end,
+    const ends = [];                                // triple: the natural time each form's last stroke ends
+    if (sc.type === "triple") { let a = 0; for (const e of ev) { a += e.dur; if (e.type === "stroke" || e.type === "dab") ends[e.piece] = +a.toFixed(3); } }
+    return { type: sc.type, start: sc.start, text: sc.text || null, ends, groups: brushPlan(sc).groups || null, lastStroke: strokes.length ? strokes[strokes.length - 1].t1 : null, rest: end,
              natural: brushPlan(sc).natural, lastNatural: ev.slice(0, iLast + 1).reduce((a, e) => a + e.dur, 0) };
   }) : []);
   window.__ready = document.fonts.ready.then(() =>

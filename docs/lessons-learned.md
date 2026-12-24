@@ -428,6 +428,43 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
     lets go) and the next syllable follows 25 ms later: ~50 ms under -30 dB per joint,
     most of it a stop's own closure. **Rule: separate syllables with a fade, not a gap.**
     A pause a child should hear as one word is the vowel letting go, not silence.
+- **Every ders gets the brush and voice B (owner, 2026-12-24: "alif ba derses need to be
+  redubbed with the brush theme except the one already uploaded", and "I told you to make
+  vids about numbers ... where are those?").** A preview that went unanswered for five days
+  was not a no: the owner thought the videos were being made. Say in one line, every time,
+  what is waiting for their word. Ders 4's brush version is `yazilis` (its words).
+  - **Ders 3 (`harekeler_1/_2`):** painting 84 whole letters takes fifteen minutes, so the
+    letters stand in ink (known from ders 1) and the brush adds only what is new, the
+    hareke. Each is said as its stroke ends; rinsing and dipping for the next colour is
+    the pause; then all three again, the brush under each.
+  - **Ders 2 (`kelime`):** the same idea inside words: the word stands in ink but for the
+    lesson's letter, which the brush paints in at its place. A canvas can split a word: the
+    letter's joined form is the letter between zero-width joiners, its place the advance of
+    what comes before it, held to the word's own ink. Paint it 6 px over the seam, or two
+    ragged edges leave a white slit and the word falls apart.
+  - Letters inside words need their own stroke order (`FORMS`, 60 shapes): the geometric
+    trace had ص, ط, ج, ك, ع wrong and put dots before teeth. Drawn out on check sheets
+    (green start, red end) all 84 could be judged in three looks.
+  - **The numerals had the same fault unseen since 2026-12-19:** 9 went from its tail up,
+    3's lower half appeared without the brush. Now `DIGITS`. When a rule is fixed for one
+    script, check every other thing the same code draws.
+  - **ن's dot in نظر was never painted** (beside a small tooth a dot is as big as the
+    letter's body, so it went as a one-point stroke): another letter, on a sheet that
+    looked fine at thumbnail size. `window.__coverage()` now measures every connected part
+    of every glyph, and a test holds it. Pairs of dots at small sizes are found by shape.
+- **Lone short syllables from text-to-speech, after all (`tts_syllables.py`):** the engine
+  cannot say بِ, but it says بي perfectly. All 28 kesras and dammes were said long, as pairs
+  in two takes ("بي بو. تي تو.", 197 characters, about 80 credits), and cut to 0.46 s with the
+  vowel dying away; the fethas are the starts of the letter names (باء) and of ders 3's
+  words. Whisper heard 25 of the 28 pairs right in the takes. Details that took a second try:
+  cut 50-80 ms before the next consonant (شَ was "shaj", نَ was "nan"); غين's "a" glides into y
+  at once, so غَ is غ's own consonant on خَ's vowel (Whisper hears it as قَ: the owner's ear
+  decides); **inside a word a syllable must be 0.27 s**, at 0.46 سُبُلَ became "soobooola", and
+  in Arabic a long vowel is another word. Whisper judges rows, never a lone syllable, so all
+  of them get the same child shift instead of one chosen by it.
+- **Render in a second worktree while others run:** a running lesson loads its code when it
+  starts, so editing the engine in place would have changed the next lessons in the queue.
+  (Remove the `elifba/audio` junction before removing the worktree, or the audio goes too.)
 - **Writing order (owner, 2026-12-19: "the writing in arabic is from right to left.
   from top to bottom ... fetch real videos of arabic calligraphy and try to learn how
   it's done").** The order now comes from real hands: six handwriting videos read frame

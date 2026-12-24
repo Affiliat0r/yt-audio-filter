@@ -172,7 +172,8 @@ def chapters_text(timeline: dict) -> str:
 
 
 #: the paper lessons whose letters and words are Arabic text-to-speech (tts_arabic.py)
-TTS_LESSONS = {"harfler_1", "harfler_2", "karisik_1", "karisik_2", "yazilis"}
+TTS_LESSONS = {"harfler_1", "harfler_2", "karisik_1", "karisik_2", "yazilis", "harekeler_1", "harekeler_2",
+               "kelime", "harekeli"}
 
 
 def main() -> None:

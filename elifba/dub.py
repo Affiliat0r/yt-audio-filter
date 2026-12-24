@@ -22,6 +22,7 @@ path, so a lesson re-renders without new API calls. The besmele is dubbed too
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -222,12 +223,20 @@ def dubbed(path: Path, language: str = "ar") -> Path:
     ``language`` is what Whisper listens for when it checks the new voice against the
     original: Arabic for Diyanet, nl / tr / en for the numbers."""
     import json
-    rel = path.resolve().relative_to(ROOT)
+    rel = Path(os.path.abspath(path)).relative_to(ROOT)          # not resolve(): audio/ may be a link
     out = (DUB_DIR / rel).with_suffix(".wav")
     man = _manifest()
     if out.exists() and str(rel) in man:
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
+    if rel.parts[1:3] == ("arabic_tts", "syllables"):
+        # lone syllables from text (tts_syllables.py): Whisper cannot judge one on its own (it
+        # heard a human رَ as "إلى اللقاء"), and choosing by it gave neighbours different
+        # voices. One child shift for all of them; checked in rows instead
+        childify(path, out, *VARIANTS[0])
+        man[str(rel)] = {"source": "tts", "f0": VARIANTS[0][0], "formant": VARIANTS[0][1], "match": None}
+        MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
+        return out
     sts = out.with_suffix(".sts.mp3")
     # the batch version first; a clip converted on its own costs credits again (the free
     # plan's 10,000 a month), so that is made only when the batch version fails

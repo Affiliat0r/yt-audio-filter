@@ -327,6 +327,87 @@ def test_every_painted_letter_and_word_has_a_written_stroke_order(monkeypatch):
     assert texts <= keys, sorted(texts - keys)
 
 
+NEEDS_TTS = pytest.mark.skipif(not (AUDIO / "arabic_tts" / "takes" / "syllables2.mp3").exists(),
+                               reason="the spoken syllables (elifba.tts_syllables) are not on this machine")
+
+
+@NEEDS_TTS
+def test_brush_ders_3_says_each_hareke_as_it_is_painted_then_all_three_again(monkeypatch):
+    from elifba import storyboard
+    monkeypatch.setattr(storyboard, "ARABIC_VOICE", "tts")
+    letters = []
+    for lesson in ("harekeler_1", "harekeler_2"):
+        ep = episode(lesson, style="paper")
+        assert ep["duration"] <= MAX_SECONDS
+        for sc in (x for x in ep["scenes"] if x["type"] == "triple"):
+            said = [a for a in ep["audio"] if sc["start"] <= a["t"] < sc["end"]]
+            assert [a["path"] for a in said[:3]] == [a["path"] for a in said[3:]] and len(said) == 6
+            ends = storyboard.PAINT_TIMES[sc["text"]]["ends"]
+            assert all(a["t"] >= sc["paint"][0] + e for a, e in zip(said, ends))      # painted first, then said
+            letters.append(said[0]["path"])
+    assert len(set(letters)) == 28
+
+
+@NEEDS_TTS
+def test_brush_ders_2_names_every_letter_of_a_word_after_the_letter_is_painted_in(monkeypatch):
+    from elifba import storyboard
+    monkeypatch.setattr(storyboard, "ARABIC_VOICE", "tts")
+    ep = episode("kelime", style="paper")
+    assert ep["duration"] <= storyboard.LESSON_MAX_SECONDS["kelime"]
+    scenes = [x for x in ep["scenes"] if x["type"] == "words"]
+    assert len(scenes) == 28
+    for sc in scenes:
+        groups = storyboard.PAINT_TIMES[sc["text"]]["groups"]
+        for k, (word, said) in enumerate(zip(sc["words"], sc["spell"])):
+            assert len(said) == len(word.strip().replace("{", "").replace("}", ""))
+            assert said[0][0] >= sc["segs"][k + 1] + groups[k + 1]
+
+
+@NEEDS_TTS
+def test_brush_ders_5_words_have_a_stroke_order_and_the_lesson_fits(monkeypatch):
+    from elifba import storyboard
+    monkeypatch.setattr(storyboard, "ARABIC_VOICE", "tts")
+    ep = episode("harekeli", style="paper")
+    words = [x for x in ep["scenes"] if x["type"] == "letter"]
+    js = (Path(__file__).parent.parent / "elifba" / "engine" / "engine.js").read_text(encoding="utf-8")
+    assert [w["text"] for w in words] == storyboard.PAPER_WORDS_5 and ep["duration"] <= MAX_SECONDS
+    for w in words:
+        bare = "".join(ch for ch in w["text"] if not "\u064b" <= ch <= "\u0652")
+        assert js.count(f'"{bare}": [') == 2, bare                  # STROKES and POINTS
+
+
+def test_every_numeral_is_written_from_its_top():
+    """Traced by geometry, 9 was written from its tail upwards and 3's lower half appeared
+    without the brush."""
+    import re
+    js = (Path(__file__).parent.parent / "elifba" / "engine" / "engine.js").read_text(encoding="utf-8")
+    block = js[js.index("const DIGITS = {"):]
+    block = block[:block.index("  };")]
+    starts = re.findall(r"^    (\d): \[\[\[([\d.]+), ([\d.]+)\]", block, re.M)
+    assert [d for d, _, _ in starts] == list("0123456789") and all(float(y) <= 2 for _, _, y in starts)
+
+
+@NEEDS_TTS
+@pytest.mark.parametrize("lesson", ["kelime", "harekeler_1", "harekeli"])
+def test_no_dot_or_part_of_a_letter_is_left_unpainted(monkeypatch, lesson):
+    """ن's dot in نظر was never painted: another letter. Every connected part of every glyph
+    must be covered once its sheet is finished."""
+    from elifba import storyboard
+    from elifba.render import open_page
+    monkeypatch.setattr(storyboard, "ARABIC_VOICE", "tts")
+    try:
+        pw, browser, page = open_page(episode(lesson, style="paper"))
+    except Exception as e:                          # no Edge / Playwright on this machine
+        pytest.skip(f"no browser: {e}")
+    try:
+        parts = page.evaluate("window.__coverage()")
+    finally:
+        browser.close()
+        pw.stop()
+    bare = [q for q in parts if q["painted"] < 0.7]
+    assert len(parts) > 90 and not bare, bare
+
+
 def test_slowed_words_take_twice_as_long_at_the_same_pitch(tmp_path):
     # owner, 2026-12-19: "slowed down by 50%, compensate for the voice frequency"
     import numpy as np

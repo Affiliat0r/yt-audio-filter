@@ -520,6 +520,11 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 1b | `karisik` | every letter again, shuffled (no alphabet neighbours side by side): 3 s of silence to name it, then Diyanet says it once | 4:19 | `qFJ9_XT1epQ` |
 | 3b | `karisik_hareke` | every letter once with one hareke (10 fetha, 9 kesra, 9 damme), shuffled like 1b: 3 s of silence, then Diyanet's syllable | 3:58 | `zzhI0SOHXZQ` |
 | 3b paper | `karisik_hareke --style paper --voice b` | 16 letters (5 fetha, 6 kesra, 5 damme) painted by the 3D brush, then said, 3 s, said again; voice B | 4:58 | `N7cRWyYhb6w` |
+| 1, 1b, 4 paper | `harfler_1/_2`, `karisik_1/_2`, `yazilis` (`--style paper --voice b`) | the same lessons with the 3D brush, in parts under five minutes; `yazilis` is ders 4's words written, then said syllable by syllable while the brush points | 3:08–4:58 | – |
+| 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | – |
+| 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | – |
+| 5 paper | `harekeli --style paper --voice b` | the ten rows, the brush adding the harakat, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | – |
+| numbers | `getallen`, `sayilar`, `numbers` (`--style paper --voice b`) | 1–20 in Dutch, Turkish, English: the numeral, then its dots in a ten-frame | under 5:00 | – |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
 
@@ -555,8 +560,8 @@ plus Osman Şahin's besmele). Arabic TTS was tested and rejected (Whisper heard
 بَ بِ بُ as unrelated words); Turkish TTS prompts were removed at the owner's
 request. The owner chose Diyanet's audio knowing the rights question; credit
 Diyanet in the description. Exceptions (owner, 2026-12-19): the paper ders 1-3
-(letter names, short words; `tts_arabic.py`) and the numbers (`tts_eleven.py`) are
-ElevenLabs text-to-speech in voice B; the besmele stays human.
+(letter names, short words; `tts_arabic.py`; lone syllables cut from long ones, `tts_syllables.py`)
+and the numbers (`tts_eleven.py`) are ElevenLabs text-to-speech in voice B; the besmele stays human.
 
 **The look (since 2026-11-15, after the owner found the card style "too dull"):**
 a soft 3D clay diorama at golden hour — an Ottoman tulip garden in layered
@@ -606,7 +611,7 @@ from the fetha glyph, and a font that kept parts drew fethas in kesra blue.
 Diyanet has only six words of short harakat with a kesra or damme, so ders 5
 opens with syllable rows; فَفَزِعَ ("was terrified") is left out.
 
-**The paper style is in trial** (`render.py --style paper --voice b`, ders 3b): a
+**The paper style** (`render.py --style paper --voice b`; owner, 2026-12-24: every ders gets it): a
 watercolour sheet on an artist's desk, each letter painted by a 3D brush
 (`engine/brush3d.js` over the 2D paint; three.js r159 vendored), then said, a 3 s
 pause, said again. Only letters are painted on screen, never in fast-forward; the
@@ -615,7 +620,8 @@ slice. Rerun `python -m elifba.paint_times karisik_hareke` after changing the br
 **The brush writes in the order real hands do** (`STROKES` in engine.js, from
 `elifba/data/stroke_order.md`): stems top-down, ج's head from its left hook, ص's loop
 from the joint, body, then dots, then harakat. A new letter or word needs its own
-entry there. See `docs/lessons-learned.md` Part II.
+entry there, a letter inside a word one in `FORMS`, a numeral one in `DIGITS`; then look at
+`window.__forms()` / `__plans()` drawn out, and run the coverage test (no part left unpainted). See `docs/lessons-learned.md` Part II.
 
 **Sound numbering is positional** (`btn_1..N` by tile order, with quirks such as
 the fetha lesson's thick rows skipping a number). `curriculum.py` ports the
