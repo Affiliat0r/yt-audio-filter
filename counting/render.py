@@ -55,15 +55,15 @@ def open_page(lang: str):
     return pw, browser, page, errors
 
 
-def mix(film: dict, lang: str, wav: Path) -> None:
-    """Every spoken number at its time, each as loud as the others, nothing else."""
+def mix(film: dict, sounds: dict, wav: Path) -> None:
+    """Every spoken word at its time, each as loud as the others, nothing else."""
     import numpy as np
     import soundfile as sf
     rate = 48000
     bus = np.zeros(int((film["duration"] + 0.5) * rate), dtype=np.float32)
     clips = {}
-    for n in range(1, 21):
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip(lang, n)), "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
+    for n, src in sounds.items():
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
                              capture_output=True, check=True).stdout
         x = np.frombuffer(raw, dtype=np.float32).copy()
         loud = np.abs(x) > 0.02 * np.abs(x).max()
@@ -79,9 +79,10 @@ def mix(film: dict, lang: str, wav: Path) -> None:
     sf.write(str(wav), bus * min(1.0, 0.9 / peak), rate, subtype="PCM_16")
 
 
-def film(page, info: dict, lang: str, out: Path, start: float, end: float) -> None:
+def encode(page, info: dict, sounds: dict, out: Path, start: float, end: float) -> None:
+    """The frames from ``start`` to ``end`` and the words in them (``sounds``: what ``n`` in info["audio"] sounds like)."""
     wav = out.with_suffix(".wav")
-    mix(info, lang, wav)
+    mix(info, sounds, wav)
     first, frames = int(round(start * FPS)), int(round((end - start) * FPS))
     partial = out.with_name(out.stem + ".partial.mp4")
     enc = subprocess.Popen(
@@ -135,7 +136,7 @@ def main() -> None:
         else:
             a, b = (float(x) for x in args.range.split(",")) if args.range else (0.0, info["duration"])
             out = OUT / (f"numbers_{args.lang}" + (f"_preview_{a:g}-{b:g}s" if args.range else "") + ".mp4")
-            film(page, info, args.lang, out, a, min(b, info["duration"]))
+            encode(page, info, {n: clip(args.lang, n) for n in range(1, 21)}, out, a, min(b, info["duration"]))
             print("Rendered:", out)
         for e in dict.fromkeys(errors):
             print("browser:", e[:400])

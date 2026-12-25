@@ -28,12 +28,12 @@ WORDS = ["واحِد", "اِثْنان", "ثَلاثة", "أَرْبَعة", "خ
 RATE = "-20%"
 
 
-async def _say(voice: str, mp3: Path) -> list:
+async def _say(voice: str, words: list, mp3: Path, comma: str) -> list:
     import edge_tts
     for attempt in range(8):                                     # the line drops now and then: retry
         try:
             audio, marks = b"", []
-            async for c in edge_tts.Communicate("، ".join(WORDS) + ".", voice, rate=RATE, boundary="WordBoundary").stream():
+            async for c in edge_tts.Communicate(comma.join(words) + ".", voice, rate=RATE, boundary="WordBoundary").stream():
                 if c["type"] == "audio":
                     audio += c["data"]
                 elif c["type"] == "WordBoundary":
@@ -46,17 +46,17 @@ async def _say(voice: str, mp3: Path) -> list:
     raise SystemExit(f"no answer for {voice}")
 
 
-def take(voice: str) -> tuple:
-    """The count in one go and when each number starts and ends, cached."""
-    base = OUT / "takes" / voice
+def take(voice: str, words: list = WORDS, base: Path | None = None, comma: str = "، ") -> tuple:
+    """The words in one go and when each starts and ends, cached at ``base``."""
+    base = base or OUT / "takes" / voice
     base.parent.mkdir(parents=True, exist_ok=True)
     meta = base.with_suffix(".json")
     if not meta.exists():
-        marks = asyncio.run(_say(voice, base.with_suffix(".mp3")))
+        marks = asyncio.run(_say(voice, words, base.with_suffix(".mp3"), comma))
         meta.write_text(json.dumps(marks, ensure_ascii=False), encoding="utf-8")
     marks = [m for m in json.loads(meta.read_text(encoding="utf-8")) if any(ch.isalpha() for ch in m[2])]
     spans, i = [], 0
-    for w in WORDS:
+    for w in words:
         k = len(w.split())
         spans.append((marks[i][0], marks[i + k - 1][1]))
         i += k
@@ -64,11 +64,13 @@ def take(voice: str) -> tuple:
     return base.with_suffix(".mp3"), spans
 
 
-def build(voice: str, folder: Path) -> None:
+def build(voice: str, folder: Path, words: list = WORDS, names: list | None = None, base: Path | None = None, comma: str = "، ") -> None:
+    """One file per word, ``names`` (1, 2, 3 ... when left out), with voice B's child shift."""
     import numpy as np
     import soundfile as sf
     from elifba.dub import VARIANTS, childify
-    mp3, spans = take(voice)
+    names = names or [str(n) for n in range(1, len(words) + 1)]
+    mp3, spans = take(voice, words, base, comma)
     fs = 44100
     x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp3), "-ac", "1", "-ar", str(fs), "-f", "f32le", "-"],
                                      capture_output=True, check=True).stdout, np.float32)
@@ -80,13 +82,13 @@ def build(voice: str, folder: Path) -> None:
         cuts.append((i0 + int(np.argmin(env[i0:i1]))) / 100)
     cuts.append(len(x) / fs)
     folder.mkdir(parents=True, exist_ok=True)
-    for n in range(1, 21):
+    for n, name in enumerate(names, 1):
         seg = x[int(cuts[n - 1] * fs):int(cuts[n] * fs)]
         loud = np.nonzero(np.abs(seg) > np.abs(seg).max() * 10 ** (-42 / 20))[0]
         seg = seg[max(0, loud[0] - int(0.02 * fs)):loud[-1] + int(0.06 * fs)]
-        clean = folder / f"{n}.clean.wav"
+        clean = folder / f"{name}.clean.wav"
         sf.write(clean, seg, fs)
-        childify(clean, folder / f"{n}.wav", *VARIANTS[0])
+        childify(clean, folder / f"{name}.wav", *VARIANTS[0])
         clean.unlink()
 
 

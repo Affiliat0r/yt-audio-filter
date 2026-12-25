@@ -646,7 +646,7 @@ down; a tighter frame with the drop wholly against the moon or the trees.
 - **A folder named like a standard module breaks the repo** (`numbers/`, 2026-12-25): numpy,
   fractions and statistics import `numbers`. It showed only when the renderer reached numpy.
 
-## Picture book (first words; brief agreed 2026-12-25, not built yet)
+## Picture book (`picturebook/`, first words; brief agreed 2026-12-25)
 
 The owner asked for "an image based arabic/english/dutch/turkish learning video" and to be grilled
 on it. Their answers, which are the standing rules of this series:
@@ -662,6 +662,29 @@ on it. Their answers, which are the standing rules of this series:
 - **Animals are allowed here, without faces** (no eyes, no mouth); still no people.
 - **For toddlers of 2 to 4:** picture and voice first, the written word comes after.
 - **Voice:** build with a free voice, voice B goes in after 2027-01-12, nothing online before that.
+- **The twenty words (OK 2026-12-25):** house, door, chair, book, ball, car; apple, bread, milk,
+  egg, date; cat, bird, fish, sheep, butterfly; mosque, lantern, palm tree, moon.
+
+Learned while building the first four pages (house, apple, cat, mosque):
+
+- **One page of each kind first**, not the first four in order: the animal without a face, the
+  building with many parts, the round fruit and the joined Arabic writing each had their own way
+  to fail, and all of it was settled before sixteen more pictures were drawn.
+- **three.js draws everything opaque before anything transparent**, whatever ``renderOrder`` says:
+  pages marked transparent (for their soft corners) covered the brush and left only its shadow.
+  Custom blending on an opaque material keeps the corners soft and the order right.
+- **A turning leaf is two pages back to back:** its other side runs the other way (the texture is
+  mirrored) and faces away. Look at a still early *and* late in the turn, with writing on it: a
+  picture alone does not show that front and back are swapped.
+- **Clouds of pigment must grow with the picture.** Noise tuned for a 200 px berry made a 560 px
+  apple look like camouflage (``grain`` in paint.js).
+- **An animal without a face is seen from behind** (the cat: two ears, stripes, a collar that
+  parts head from body, a tail). It reads at once and hides nothing on purpose.
+- **Writing an Arabic word:** waypoints over the Scheherazade word itself (``picturebook/arabic.py``,
+  checked on a numbered drawing), so the joined shapes are the font's and only the order is ours.
+  The paint must not run ahead (``tight``), or the dots colour before the brush gets there.
+- **Tests per word pay at once:** opening all four languages found the missing q of "mosque" and
+  that the Arabic book would run past six minutes.
 
 ---
 

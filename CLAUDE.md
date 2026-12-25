@@ -664,6 +664,29 @@ python -m counting.render nl                 # -> output/numbers/numbers_nl.mp4
 **Never name a folder here after a standard module:** this one was `numbers/` for an hour and
 broke numpy for everything run from the repo root.
 
+## Picture book (`picturebook/`)
+
+First words for toddlers in Dutch, English, Turkish and Arabic (owner's brief of 2026-12-25, in
+`docs/lessons-learned.md` Part II, "Picture book"): a picture book on a table, one film per language.
+On one page the brush paints the thing, the word is said once, on the other page the brush writes
+it, the page turns. Twenty words, up to six minutes, animals without faces, no people, no music.
+
+```bash
+python -m picturebook.render nl --timeline | --stills 5,12 | --range 0,30 | --only house,cat
+python -m picturebook.arabic --check     # stroke order of the Arabic words -> data/arabic.json
+python -m picturebook.voice              # the free stand-in voice (voice B after 2027-01-12)
+```
+
+| File | Role |
+|---|---|
+| `picturebook/engine/pictures.js` | the drawings: parts in painting order, the brush's way, the pencil line |
+| `picturebook/engine/letters.js` | school print as strokes in taught order (a-z, ç ğ ı ö ş ü) |
+| `picturebook/engine/book.js` | timeline, camera, the turning leaf, the page and table shaders |
+| `picturebook/arabic.py` | waypoints per Arabic word, run through the Elif-Ba engine (`window.__write`) |
+
+It shares `paint.js`, `brush.js` and `hand.js` (the brush's movement) with `counting/engine/`: after a
+change there, compare a still of the counting film before and after.
+
 ### Legacy Streamlit UI (superseded)
 
 `src/yt_audio_filter/streamlit_app.py` still runs

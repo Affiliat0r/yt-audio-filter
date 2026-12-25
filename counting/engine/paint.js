@@ -83,6 +83,8 @@
    * Paint one shape into a tile.
    *  shape(g)   fills the region in white on ``g`` (tile coordinates); omit it for a bare brush stroke
    *  samples    the brush's way over it: [{x, y, r, t, dx, dy, u}] every few px, in time order; none = painted before the film
+   *  tight      with a shape: no water running ahead, a part is coloured when the hair is there (writing)
+   *  grain      how much larger than usual the clouds of pigment are (a large picture needs large ones)
    *  pig        [colour, second colour it runs into]; dens = how rich the coat is
    */
   function paint(tile, o) {
@@ -152,7 +154,7 @@
     if (!any) return;
     const depth = edt(out, w, h).d;
     // 4. where the brush did not go, the water carries the colour there
-    if (S.length && !o.shape) {                              // a bare stroke: only where the hair has been (at the crossing of an 8 it must not run on ahead)
+    if (S.length && (!o.shape || o.tight)) {                              // a bare stroke: only where the hair has been (at the crossing of an 8 it must not run on ahead)
       const got = new Uint8Array(N); for (let i = 0; i < N; i++) got[i] = arr[i] < 1e4 ? 1 : 0;
       const near = edt(got, w, h).at; for (let i = 0; i < N; i++) if (!got[i]) arr[i] = arr[near[i]];
     } else if (S.length) {
@@ -174,7 +176,7 @@
     // 5. how much pigment lies where
     const P1 = pigment(o.pig[0]), P2 = pigment(o.pig[1] || o.pig[0]), D = o.dens || 1;
     const bw = o.box[2] - o.box[0], bh = o.box[3] - o.box[1], vol = o.volume == null ? 1 : o.volume;
-    const bl = o.bloom == null ? 1 : o.bloom, bcx = lerp(o.box[0], o.box[2], 0.3 + 0.5 * hash(sd, 1, 7)), bcy = lerp(o.box[1], o.box[3], 0.45 + 0.4 * hash(sd, 2, 7));
+    const G = o.grain || 1, bl = o.bloom == null ? 1 : o.bloom, bcx = lerp(o.box[0], o.box[2], 0.3 + 0.5 * hash(sd, 1, 7)), bcy = lerp(o.box[1], o.box[3], 0.45 + 0.4 * hash(sd, 2, 7));
     const bR = Math.min(bw, bh) * (0.2 + 0.12 * hash(sd, 3, 7));
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x, j = (y + y0) * tile.w + x + x0;
@@ -184,7 +186,7 @@
       }
       const X = x + x0, Y = y + y0, d = Math.sqrt(depth[i]);
       const u = (X - o.box[0]) / bw * 2 - 1, v = (Y - o.box[1]) / bh * 2 - 1;
-      const low = fbm(X / 120, Y / 120, sd + 40, 3), mid = fbm(X / 38, Y / 38, sd + 44, 3);
+      const low = fbm(X / (120 * G), Y / (120 * G), sd + 40, 3), mid = fbm(X / (38 * G), Y / (38 * G), sd + 44, 3);
       let den = D * (0.72 + 0.42 * low + 0.14 * (mid - 0.5));
       den *= lerp(1, 0.66 + 0.62 * smooth(-0.9, 1.0, 0.55 * u + 0.75 * v + 0.35 * (low - 0.5)), vol);     // light from the upper left
       if (who[i] >= 0 && o.streak !== 0) {                   // the hairs' own lines, and a drier brush toward the end
@@ -192,7 +194,7 @@
         const st = fbm(lat * 5.5 + sd * 3.1, q.len / 170 + 9, sd + 60, 3);
         den *= 1 + (o.streak || 0.34) * (st - 0.5) * (0.7 + 0.9 * q.u) - 0.1 * q.u * (o.streak ? 1 : 0.4);
       }
-      const mix = smooth(0.34, 0.74, 0.5 + 0.34 * u * (o.mixDir ? o.mixDir[0] : 0.5) + 0.34 * v * (o.mixDir ? o.mixDir[1] : 0.8) + 1.05 * (fbm(X / 88, Y / 88, sd + 70, 3) - 0.5));
+      const mix = smooth(0.34, 0.74, 0.5 + 0.34 * u * (o.mixDir ? o.mixDir[0] : 0.5) + 0.34 * v * (o.mixDir ? o.mixDir[1] : 0.8) + 1.05 / Math.sqrt(G) * (fbm(X / (88 * G), Y / (88 * G), sd + 70, 3) - 0.5));
       // pools: a dark line just inside the edge, and a backrun where a drop of water pushed the pigment out
       let rim = 0.62 * Math.exp(-Math.pow((d - 1.6) / 2.2, 2)) + 0.2 * Math.exp(-d / 11);
       if (bl) {

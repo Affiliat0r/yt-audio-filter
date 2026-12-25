@@ -2827,6 +2827,14 @@
       missed: plansMissed[pc.sp.text] })) }));
   // for probes: the letter forms of ders 2, their strokes and the word they stand in
   window.__missed = () => plansMissed;
+  /** The strokes of any word, for the picture book (picturebook/arabic.py): ``spec`` is an entry
+   *  as in STROKES; without one the order is only traced, not taught. */
+  window.__write = (text, spec, size = 400) => {
+    if (spec) STROKES[strokeKey(text)] = spec;
+    const sp = clay(text, { font: `700 ${size}px Scheherazade`, color: "#000000", mark: "#111111" });
+    for (const k of Object.keys(planCache)) if (k.startsWith(`${text}|`)) delete planCache[k];
+    return { w: sp.c.width, h: sp.c.height, ox: sp.ox, oy: sp.oy, size, strokes: paintPlan(sp).map((s) => ({ kind: s.kind, path: s.path })), missed: plansMissed[text] };
+  };
   /** How wide each line on the besmele, title and closing sheets is, against the sheet. */
   window.__lines = () => paperScenes.filter((sc) => PREPAINTED.has(sc.type)).flatMap((sc) => piecesOf(sc).map((pc) => ({
     type: sc.type, share: pc.sp.inkW / SHEET.w })));
