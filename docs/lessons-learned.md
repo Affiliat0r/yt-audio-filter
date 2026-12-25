@@ -455,6 +455,19 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
   - **Look at every sheet of a full render, not at a sample:** فَتَحَ's bowl hung over the paper's
     edge and only showed in the finished film, because the preview stopped before it (a
     30-minute render again). Words are now held to 700 px of height as well as to the width.
+- **The numbers are not Elif-Ba (owner, 2026-12-24: "the numbers mp4 are not Elif-Ba
+  related, they're just numbers lessons").** They share the engine, nothing else: files in
+  `output/numbers/numbers_<nl|en|tr>.mp4`, no Elif-Ba in a name, title, thumbnail or
+  playlist. Files named `elifba_getallen...` among nine lessons were why the owner had to
+  ask twice where the numbers were. **Rule: name a file after what the owner calls it.**
+  - **"Well done!" ran over both edges of the paper** (the size was set for "Aferin!") and
+    I had passed that sheet as correct. A text that comes in several languages is measured,
+    never set for one of them: `window.__lines()` and a test. Only the ending was rendered
+    again and joined at a keyframe with `-c copy` (cut the head with `-frames:v N`; `-t`
+    left three frames too many), so seven seconds of film instead of five minutes.
+- **Publishing a batch (`scripts/upload_elifba_brush.py`):** it reads the titles on the
+  channel before each upload, writes each id to `state/` at once and stops at the daily
+  limit, so a rerun carries on without duplicates.
 - **Lone short syllables from text-to-speech, after all (`tts_syllables.py`):** the engine
   cannot say بِ, but it says بي perfectly. All 28 kesras and dammes were said long, as pairs
   in two takes ("بي بو. تي تو.", 197 characters, about 80 credits), and cut to 0.46 s with the

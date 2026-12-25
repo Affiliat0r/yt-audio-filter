@@ -524,9 +524,13 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | – |
 | 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | – |
 | 5 paper | `harekeli --style paper --voice b` | the ten rows, the brush adding the harakat, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | – |
-| numbers | `getallen`, `sayilar`, `numbers` (`--style paper --voice b`) | 1–20 in Dutch, Turkish, English: the numeral, then its dots in a ten-frame | under 5:00 | – |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
+
+**The numbers videos are a series of their own, not Elif-Ba** (owner, 2026-12-24); they only
+share this engine. `python -m elifba.render getallen|numbers|sayilar --style paper --voice b`
+-> `output/numbers/numbers_<nl|en|tr>.mp4`: 1–20, the numeral painted, then its dots in a
+ten-frame. Never "Elif-Ba" in their names, titles, thumbnails or playlist. Not published yet.
 
 Ders 4 follows the owner's call (2026-11-16) that reading words comes before
 cezm ("too premature"). Its words are the fetha unit's three-syllable words;

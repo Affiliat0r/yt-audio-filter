@@ -25,10 +25,12 @@ from typing import Optional, List
 
 import numpy as np
 
-from elifba.storyboard import ROOT, episode
+from elifba.storyboard import NUMBER_LESSONS, ROOT, episode
 
 ENGINE = ROOT / "engine" / "index.html"
 OUT_DIR = ROOT.parent / "output" / "elifba"
+#: the numbers lessons are a series of their own, not Elif-Ba (owner, 2026-12-24)
+NUMBERS_DIR = ROOT.parent / "output" / "numbers"
 RATE = 48000
 FPS = 30
 W, H = 1920, 1080
@@ -155,7 +157,8 @@ def film(timeline: dict, out: Path, start: float = 0.0, end: Optional[float] = N
 def thumbnail(timeline: dict, out: Path) -> Path:
     """A 1280x720 thumbnail: the lesson's name over every one of its cards."""
     outro = next(s for s in timeline["scenes"] if s["type"] == "outro")
-    thumb = {"scenes": [{**outro, "type": "thumb", "start": 0.0, "end": 1.0, "heading": timeline.get("thumb_heading", timeline["subtitle"])}],
+    thumb = {"scenes": [{**outro, "type": "thumb", "start": 0.0, "end": 1.0, "heading": timeline.get("thumb_heading", timeline["subtitle"]),
+                         "brand": NUMBER_LESSONS.get(timeline["lesson"], {}).get("heading")}],
              "beats": [], "audio": [], "duration": 1.0}
     png = stills(thumb, [0.5], out.parent / f"{out.stem}_frame")[0]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(png), "-vf", "scale=1280:720:flags=lanczos",
@@ -174,6 +177,16 @@ def chapters_text(timeline: dict) -> str:
 #: the paper lessons whose letters and words are Arabic text-to-speech (tts_arabic.py)
 TTS_LESSONS = {"harfler_1", "harfler_2", "karisik_1", "karisik_2", "yazilis", "harekeler_1", "harekeler_2",
                "kelime", "harekeli"}
+
+
+def output_base(lesson: str, style: str, voice: str) -> Path:
+    """Where a render goes, without its suffix: output/elifba/elifba_<lesson>..., and for
+    the numbers output/numbers/numbers_<language> (their one format is paper, voice B)."""
+    tail = ("" if style == "garden" else f"_{style}") + ("" if voice == "diyanet" else f"_voice{voice}")
+    if lesson in NUMBER_LESSONS:
+        lang = NUMBER_LESSONS[lesson]["language"]
+        return NUMBERS_DIR / (f"numbers_{lang}" + ("" if (style, voice) == ("paper", "b") else tail or "_garden"))
+    return OUT_DIR / f"elifba_{lesson}{tail}"
 
 
 def main() -> None:
@@ -206,25 +219,25 @@ def main() -> None:
         dub_timeline(tl)
     if tl["duration"] > tl["max_seconds"]:
         raise SystemExit(f"{tl['duration']:.0f} s is over the {tl['max_seconds']} s limit")
-    name = (f"elifba_{args.lesson}" + ("" if args.style == "garden" else f"_{args.style}")
-            + ("" if args.voice == "diyanet" else f"_voice{args.voice}"))
+    base = output_base(args.lesson, args.style, args.voice)
+    out_dir, name = base.parent, base.name
     if args.thumbnail:
-        print(thumbnail(tl, OUT_DIR / f"{name}_thumb.jpg"))
+        print(thumbnail(tl, out_dir / f"{name}_thumb.jpg"))
         return
-    (OUT_DIR / f"{name}.timeline.json").parent.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / f"{name}.timeline.json").write_text(json.dumps(tl, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out_dir / f"{name}.timeline.json").parent.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{name}.timeline.json").write_text(json.dumps(tl, ensure_ascii=False, indent=1), encoding="utf-8")
     if args.stills:
         times = [float(x) for x in args.stills.split(",")]
-        for p in stills(tl, times, OUT_DIR / f"{name}_stills"):
+        for p in stills(tl, times, out_dir / f"{name}_stills"):
             print(p)
         return
     if args.range:
         a, b = (float(x) for x in args.range.split(","))
-        out = OUT_DIR / f"{name}_preview_{a:g}-{b:g}s.mp4"
+        out = out_dir / f"{name}_preview_{a:g}-{b:g}s.mp4"
         film(tl, out, a, b)
         print("Rendered:", out)
         return
-    out = OUT_DIR / f"{name}.mp4"
+    out = out_dir / f"{name}.mp4"
     film(tl, out)
     print("Rendered:", out)
     print(chapters_text(tl))

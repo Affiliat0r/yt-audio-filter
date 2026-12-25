@@ -387,6 +387,33 @@ def test_every_numeral_is_written_from_its_top():
     assert [d for d, _, _ in starts] == list("0123456789") and all(float(y) <= 2 for _, _, y in starts)
 
 
+def test_the_numbers_are_a_series_of_their_own():
+    """"The numbers mp4 are not Elif-Ba related" (owner, 2026-12-24)."""
+    from elifba.render import output_base
+    for lesson, name in (("getallen", "numbers_nl"), ("numbers", "numbers_en"), ("sayilar", "numbers_tr")):
+        base = output_base(lesson, "paper", "b")
+        assert (base.parent.name, base.name) == ("numbers", name)
+    assert output_base("harfler_1", "paper", "b").name == "elifba_harfler_1_paper_voiceb"
+    assert output_base("okuma", "garden", "diyanet").name == "elifba_okuma"
+
+
+@pytest.mark.parametrize("lesson", ["getallen", "numbers", "sayilar"])
+def test_title_and_closing_word_stay_inside_the_sheet(lesson):
+    """"Well done!" ran over both edges of the paper; "Aferin!", for which the size was set, did not."""
+    from elifba.render import open_page
+    try:
+        pw, browser, page = open_page(episode(lesson, style="paper"))
+    except Exception as e:                          # no recordings, or no Edge / Playwright here
+        pytest.skip(f"cannot open the lesson: {e}")
+    try:
+        lines = page.evaluate("window.__lines()")
+    finally:
+        browser.close()
+        pw.stop()
+    assert {q["type"] for q in lines} == {"besmele", "title", "outro"}
+    assert all(q["share"] < 0.9 for q in lines), lines
+
+
 @NEEDS_TTS
 @pytest.mark.parametrize("lesson", ["kelime", "harekeler_1", "harekeli"])
 def test_no_dot_or_part_of_a_letter_is_left_unpainted(monkeypatch, lesson):

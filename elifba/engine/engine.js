@@ -1772,7 +1772,7 @@
   // The lesson's name in clay over the garden, and what the lesson teaches:
   // three letters on their tulips, the three harakat, or a letter in its words.
   function drawThumb(sc, t, cam) {
-    const head = clay("Elif-Ba", { font: "900 210px Nunito", color: "#F3722C", depth: 16 });
+    const head = clay(sc.brand || "Elif-Ba", { font: "900 210px Nunito", color: "#F3722C", depth: 16 });
     drawSprite(head, W / 2, 150);
     const sub = clay(sc.heading, { font: "800 104px Nunito", color: "#7A5CC8", depth: 10 });
     drawSprite(sub, W / 2, 318);
@@ -2027,7 +2027,9 @@
              { sp: clay(sc.subtitle, { font: sc.heading ? "900 124px Nunito" : "800 84px Nunito", color: "#6B4FB8", depth: 0 }), body: "#6B4FB8", mark: null,
                x: SHEET.cx, y: SHEET.cy + 120, byX: true }];
     } else if (sc.type === "outro") {
-      out = [{ sp: clay(sc.cheer || "Aferin!", { font: "900 220px Nunito", color: "#C9401A", depth: 0 }), body: "#C9401A", mark: null,
+      const cheer = (z) => clay(sc.cheer || "Aferin!", { font: `900 ${z}px Nunito`, color: "#C9401A", depth: 0 });
+      const zf = Math.min(220, Math.floor(220 * 900 / cheer(220).inkW));      // "Well done!" ran over both edges of the sheet
+      out = [{ sp: cheer(zf), body: "#C9401A", mark: null,
                x: SHEET.cx, y: SHEET.cy, byX: true }];
     }
     for (const pc of out) if (!pc.plan) pc.plan = paintPlan(pc.sp, pc.byX);
@@ -2825,6 +2827,9 @@
       missed: plansMissed[pc.sp.text] })) }));
   // for probes: the letter forms of ders 2, their strokes and the word they stand in
   window.__missed = () => plansMissed;
+  /** How wide each line on the besmele, title and closing sheets is, against the sheet. */
+  window.__lines = () => paperScenes.filter((sc) => PREPAINTED.has(sc.type)).flatMap((sc) => piecesOf(sc).map((pc) => ({
+    type: sc.type, share: pc.sp.inkW / SHEET.w })));
   /** For the test: how much of every connected part of every glyph is covered by paint once a
    *  sheet is finished. A dot left out makes another letter. */
   /** ders 2: the largest unpainted patch of each finished word (letter and rest together),
