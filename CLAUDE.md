@@ -635,12 +635,16 @@ storyboard marks one per row of seven letters, and a test holds it to that.
 
 ## Counting films (`counting/`)
 
-1 to 20 in Dutch, English and Turkish, "from scratch, brush based, premium" (owner, 2026-12-25).
+1 to 20 in Dutch, English, Turkish and Arabic, "from scratch, brush based, premium" (owner, 2026-12-25).
 **One big watercolour that grows:** a sheet with a pencil sketch of twenty places (sky, orchard,
 garden, water); the camera goes from place to place, the brush paints the numeral, then that many
 things, each counted as it gets its colour; from 11 on ten are painted already ("tien ... elf,
 twaalf"). Nothing disappears: at the end the camera draws back over the finished painting and all
 twenty are counted once more. Under five minutes, no besmele, no music, no sound effects, no creatures.
+**Every number is said once in a place** (owner: the number, a pause and the number again is
+annoying here): the numeral is written in silence and lights up when the count reaches it.
+**Arabic (`ar`) is laid out from right to left** with Arabic digits in their taught stroke order; its
+voice is a free stand-in (`counting/voice_ar.py`) until voice B has credits (2027-01-12).
 
 ```bash
 python -m counting.render nl --timeline      # length, and when the camera is where

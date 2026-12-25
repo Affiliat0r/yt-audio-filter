@@ -1,9 +1,10 @@
 /*
  * One big painting that grows. A large sheet carries a pencil sketch of twenty places:
  * the sky, the orchard, the garden, the water. The camera goes from place to place; the
- * brush paints a numeral, then that many things, each counted as it gets its colour. From
- * 11 on ten are painted already and the counting goes on from there. Nothing disappears:
- * at the end the camera draws back and the whole picture is there, counted once more.
+ * brush paints a numeral, then that many things, each counted as it gets its colour, so
+ * every word is said once in a place. From 11 on ten are painted already and the counting
+ * goes on from there. Nothing disappears: at the end the camera draws back and the whole
+ * picture is there, counted once more.
  *
  * Every frame is a pure function of time: seek(t). window.__CFG gives the language, how
  * long each spoken number lasts and the title; window.__film gives back the timeline.
@@ -14,6 +15,9 @@
   const { clamp, lerp, smooth, fbm, hash } = P;
   const CFG = window.__CFG;
   const W = 1920, H = 1080, COLS = 5, ROWS = 4, MX = 260, MY = 960, PW = COLS * W + 2 * MX, PH = MY + ROWS * H + 300;
+  /** Arabic runs from right to left, and so does its number line: the first place is the top
+   *  right one, the numeral stands right of its things, and the things are counted from the right. */
+  const RTL = CFG.lang === "ar", mirror = (x) => (RTL ? W - x : x);
   const HC = 2600, WIDE = W / (PW * 1.1), R = B.DIM.R;
 
   // ------------------------------------------------------------------ strokes
@@ -55,13 +59,22 @@
 
   // ------------------------------------------------------------------ what each cell holds
   const NUM_SPEED = 455, THING_SPEED = 560;
+  /** Where each digit's box starts, how thick it is and its strokes; the tens first, in Arabic too. */
+  function digits(n) {
+    const s = String(n), two = s.length > 1, HH = two ? 415 : 530, r = two ? 38 : 50;
+    if (RTL) {
+      const D = [...s].map((d) => A.ARABIC[String.fromCharCode(0x660 + +d)]), gap = 100, total = D.reduce((a, d) => a + d[0] * HH, 0) + (D.length - 1) * gap;
+      let x = mirror(two ? 415 : 425) - total / 2;
+      return { HH, list: D.map(([w, k, way]) => { const ox = x; x += w * HH + gap; return { ox, r: r * k, way, dot: k > 1.2 }; }) };
+    }
+    const wid = 0.66 * HH, gap = two ? (s[0] === "2" ? 62 : 42) : 0, x0 = (two ? (s[0] === "2" ? 430 : 392) : 425) - (s.length * wid + (s.length - 1) * gap) / 2;
+    // "1" fills only the left part of its box: moved to the middle of it
+    return { HH, list: [...s].map((ch, k) => ({ ox: x0 + k * (wid + gap) + (ch === "1" ? 0.07 * HH : 0), r, way: A.DIGITS[ch] })) };
+  }
   function numeral(n) {
-    const s = String(n), two = s.length > 1, HH = two ? 415 : 530, wid = 0.66 * HH, gap = two ? (s[0] === "2" ? 62 : 42) : 0, r = two ? 38 : 50;
-    const x0 = (two ? (s[0] === "2" ? 430 : 392) : 425) - (s.length * wid + (s.length - 1) * gap) / 2, y0 = 540 - HH / 2, strokes = [];
-    [...s].forEach((ch, k) => {
-      // "1" fills only the left part of its box: moved to the middle of it
-      const ox = x0 + k * (wid + gap) + (ch === "1" ? 0.07 * HH : 0);
-      A.DIGITS[ch].split("/").forEach((st) => {
+    const { HH, list } = digits(n), y0 = 540 - HH / 2, strokes = [];
+    list.forEach(({ ox, r, way, dot }) => {
+      way.split("/").forEach((st) => {
         let pts = [];
         st.split("|").forEach((c) => {
           const q = curve(c.trim().split(/\s+/).map((xy) => { const [x, y] = xy.split(",").map(Number); return [ox + x * HH, y0 + y * HH, 1]; }));
@@ -71,6 +84,7 @@
         pts = pts.map(([x, y], i) => {                       // the hair thicker one way than the other, like any flat-pressed brush
           const a = pts[Math.max(0, i - 8)], b = pts[Math.min(pts.length - 1, i + 8)], th = Math.atan2(b[1] - a[1], b[0] - a[0]);
           const w = 0.88 + 0.2 * Math.abs(Math.sin(th - 0.45));
+          if (dot) return [x, y, r * w];                     // zero is one dab, all of it at full width
           return [x, y, r * w * (0.74 + 0.26 * smooth(0, 46, tm.acc[i])) * (0.72 + 0.28 * smooth(0, 70, L - tm.acc[i]))];
         });
         strokes.push(makeStroke(pts, NUM_SPEED, 0.16, { numeral: true }));
@@ -80,7 +94,8 @@
   }
   function things(n) {
     const kind = A.THINGS[n - 1], art = A.ART[kind];
-    return A.places(n).map(([x, y, s], k) => {
+    return A.places(n).map(([x0, y, s], k) => {
+      const x = mirror(x0);
       const rot = (hash(n, k, 3) - 0.5) * (kind === "sun" || kind === "boat" || kind === "lantern" ? 0.05 : 0.2), sc = s * (0.97 + 0.06 * hash(n, k, 4));
       const jx = (hash(n, k, 5) - 0.5) * 12, jy = (hash(n, k, 6) - 0.5) * 12, c = Math.cos(rot), sn = Math.sin(rot);
       const map = (u, v) => [x + jx + sc * (u * c - v * sn), y + jy + sc * (u * sn + v * c)];
@@ -92,9 +107,9 @@
   // ------------------------------------------------------------------ the timeline
   const reach = (d) => 0.16 + 0.085 * Math.log2(1 + d / 50);              // Fitts: a reach takes log-distance time
   const cells = [], audio = [], chapters = [];
-  const cellAt = (n) => ({ X: MX + ((n - 1) % COLS) * W, Y: MY + (((n - 1) / COLS) | 0) * H });
+  const cellAt = (n) => ({ X: MX + (RTL ? COLS - 1 - ((n - 1) % COLS) : (n - 1) % COLS) * W, Y: MY + (((n - 1) / COLS) | 0) * H });
   const word = (n, t, what) => { audio.push({ t: +t.toFixed(3), n, what }); return CFG.durs[n - 1]; };
-  const INTRO = 2.1, DIVE = 2.5;
+  const INTRO = 2.1, DIVE = 2.5, NUMERAL = 21;                            // the numeral's place among the pulses; the things have 1..20
   let t = INTRO;
   for (let n = 1; n <= 20; n++) {
     const c = { n, ...cellAt(n), ev: [], pulses: [] };
@@ -109,10 +124,11 @@
     const doStroke = (st, col) => { st.t0 = at; st.t1 = at + st.dur; c.ev.push({ type: "stroke", st, col, t0: st.t0, t1: st.t1 }); at = st.t1; pose = pt(st, -1); };
     c.num.forEach((st, i) => { const a = pt(st, 0); go(a, i ? reach(Math.hypot(a.x - pose.x, a.y - pose.y)) : 0.62); doStroke(st, c.ink[0]); });
     chapters.push({ n, t: c.leave });
-    let said = at + 0.02, end = said + word(n, said, "name");
-    let next = end + 0.06;                                                // when the first thing may be touched
+    // no word twice in one place (owner, 2026-12-25): the numeral is written in silence and
+    // the count says it, once, as the last thing gets its colour; the numeral lights up with it
+    let next = at + 0.05;                                                 // when the first thing may be touched
     if (n > 10) {                                                         // ten are there already: "ten", and on from there
-      const tt = end + 0.22, d = word(10, tt, "ten");
+      const tt = at + 0.12, d = word(10, tt, "ten");
       for (let k = 0; k < 10; k++) c.pulses.push({ id: k + 1, t: tt - 0.05 + 0.035 * k, d: 0.9 });
       next = tt + d + 0.08;
     }
@@ -123,17 +139,15 @@
         const touch = i ? at + d : Math.max(at + d, next);
         if (touch - d > at + 1e-3) { c.ev.push({ type: "hold", at: pose, t0: at, t1: touch - d }); at = touch - d; }
         go(a, d);
-        if (!i) { const s = at + 0.1, dur = word(th.k + 1, s, "count"); next = s + dur + 0.05; }
+        if (!i) { const s = at + 0.1, dur = word(th.k + 1, s, "count"); next = s + dur + 0.05;
+          if (th.k === n - 1) c.pulses.push({ id: NUMERAL, t: s - 0.04, d: dur + 0.7 }); }
         doStroke(st, A.ART[kind].pig[0]);
       });
     });
     const last = Math.max(at + 0.05, next - 0.05);
     go("off", 0.6);
-    if (n > 1) {                                                          // all of them together: that many
-      const s = last + 0.38, d = word(n, s, "again");
-      for (let k = 0; k < n; k++) c.pulses.push({ id: k + 1, t: s - 0.04, d: d + 0.5 });
-      t = Math.max(at - 0.1, s + d + 0.12);
-    } else t = last + 0.75;
+    for (let k = 0; k < n && n > 1; k++) c.pulses.push({ id: k + 1, t: last + 0.1, d: 0.75 });      // all of them light up together: that many
+    t = Math.max(at - 0.1, last + (n > 1 ? 0.95 : 0.75));
     c.end = t;
     cells.push(c);
   }
@@ -252,7 +266,7 @@
     scenery(tile, c);
     c.num.forEach((st, i) => {                                            // a stroke at a time, so a crossing keeps both
       const S = samplesOf([st], 1);
-      P.paint(tile, { samples: S, box: boxOf(S), pig: c.ink, dens: 1.04, seed: c.n * 40 + i, volume: 0.22, streak: 0.5, bloom: 0, mixDir: [0.2, 0.9], over: true });
+      P.paint(tile, { samples: S, box: boxOf(S), pig: c.ink, dens: 1.04, seed: c.n * 40 + i, volume: 0.22, streak: 0.5, bloom: 0, mixDir: [0.2, 0.9], over: true, id: NUMERAL });
     });
     c.things.forEach((th) => {
       const { art, map, sc, rot } = th, seed = c.n * 100 + th.k * 7 + 3;
@@ -291,6 +305,7 @@
   }
   /** The title across the top of the sheet, every letter in another number's colour. */
   function buildHead() {
+    if (RTL) return buildHeadArabic();
     const s = 0.5, tile = new P.Tile(PW * s, (MY - 130) * s), g = document.createElement("canvas").getContext("2d");
     const font = "900 250px Nunito"; g.font = font; if ("letterSpacing" in g) g.letterSpacing = "8px";
     const text = CFG.title, total = g.measureText(text).width, y = (MY - 130) * s * 0.5 + 118; let i = 0;
@@ -298,6 +313,18 @@
       if (ch === " ") return;
       const x = (PW * s - total) / 2 + g.measureText(text.slice(0, k)).width, w = g.measureText(ch).width, kind = A.THINGS[[2, 0, 5, 4, 11, 9, 10, 17, 18, 6, 7, 3, 13][i++ % 13]];
       P.paint(tile, { shape: (q) => { q.font = font; q.fillText(ch, x, y); }, box: [x - 4, y - 215, x + w + 4, y + 75], pig: A.INK[kind], dens: 1.05, seed: 500 + k, bloom: 0, loose: 0.8, volume: 0.5 });
+    });
+    return tile.finish();
+  }
+  /** In Arabic the letters of a word are joined, so a colour per word, set from the right. */
+  function buildHeadArabic() {
+    const s = 0.5, tile = new P.Tile(PW * s, (MY - 130) * s), g = document.createElement("canvas").getContext("2d");
+    const font = "700 300px Scheherazade", y = (MY - 130) * s * 0.5 + 58, words = CFG.title.split(" "); g.font = font; g.direction = "rtl";
+    const w = words.map((q) => g.measureText(q).width), gap = 74; let x = (PW * s + w.reduce((a, b) => a + b, 0) + gap * (words.length - 1)) / 2;
+    words.forEach((q, k) => {
+      const right = x; x -= w[k] + gap;
+      P.paint(tile, { shape: (c) => { c.font = font; c.direction = "rtl"; c.textAlign = "right"; c.fillText(q, right, y); }, box: [right - w[k] - 20, 4, right + 20, (MY - 130) * s - 4],
+        pig: A.INK[A.THINGS[[2, 4, 5, 9][k % 4]]], dens: 1.05, seed: 500 + k, bloom: 0, loose: 0.7, volume: 0.5 });
     });
     return tile.finish();
   }

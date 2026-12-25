@@ -7,8 +7,8 @@
 
 The picture is drawn by ``engine/`` in the browser (three.js on the GPU), every frame a pure
 function of time. The timeline is made there too, from the lengths of the spoken numbers
-(voice B, ``elifba/audio/dub_b/audio/numbers_tts``), so all three languages stay in step
-with their own voice. Not part of Elif-Ba (owner, 2026-12-24).
+(voice B, ``elifba/audio/dub_b/audio/numbers_tts``), so every language stays in step with
+its own voice. Arabic is laid out from right to left, with Arabic digits. Not part of Elif-Ba (owner, 2026-12-24).
 """
 
 from __future__ import annotations
@@ -24,12 +24,18 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT.parent / "output" / "numbers"
 VOICE = ROOT.parent / "elifba" / "audio" / "dub_b" / "audio" / "numbers_tts"
 W, H, FPS = 1920, 1080, 30
-TITLES = {"nl": "Tellen tot 20", "en": "Count to 20", "tr": "20'ye Kadar Sayalım"}
+TITLES = {"nl": "Tellen tot 20", "en": "Count to 20", "tr": "20'ye Kadar Sayalım", "ar": "العد إلى ٢٠"}
+#: Arabic has no voice B yet (``counting/voice_ar.py`` says why): a free voice stands in
+VOICE_AR = ROOT.parent / "elifba" / "audio" / "numbers_edge" / "ar"
+
+
+def clip(lang: str, n: int) -> Path:
+    return (VOICE_AR if lang == "ar" else VOICE / lang) / f"{n}.wav"
 
 
 def voice(lang: str) -> list:
     import soundfile as sf
-    return [round(sf.info(str(VOICE / lang / f"{n}.wav")).duration, 3) for n in range(1, 21)]
+    return [round(sf.info(str(clip(lang, n))).duration, 3) for n in range(1, 21)]
 
 
 def open_page(lang: str):
@@ -43,7 +49,7 @@ def open_page(lang: str):
     cfg = {"lang": lang, "durs": voice(lang), "title": TITLES[lang]}
     page.add_init_script(f"window.__CFG = {json.dumps(cfg, ensure_ascii=False)};")
     page.goto((ROOT / "engine" / "index.html").as_uri())
-    page.evaluate("document.fonts.load('900 250px Nunito', 'Aş0')")
+    page.evaluate("Promise.all([document.fonts.load('900 250px Nunito', 'Aş0'), document.fonts.load('700 330px Scheherazade', 'العد٢')])")
     if not page.evaluate("!!window.seek"):
         raise SystemExit("the engine did not start: " + " | ".join(errors[:4]))
     return pw, browser, page, errors
@@ -57,7 +63,7 @@ def mix(film: dict, lang: str, wav: Path) -> None:
     bus = np.zeros(int((film["duration"] + 0.5) * rate), dtype=np.float32)
     clips = {}
     for n in range(1, 21):
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(VOICE / lang / f"{n}.wav"), "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip(lang, n)), "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
                              capture_output=True, check=True).stdout
         x = np.frombuffer(raw, dtype=np.float32).copy()
         loud = np.abs(x) > 0.02 * np.abs(x).max()

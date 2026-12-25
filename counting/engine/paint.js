@@ -102,7 +102,10 @@
         const px = x + x0 - q.x, py = y + y0 - q.y, d2 = px * px + py * py;
         if (d2 > r * r) continue;
         const i = y * w + x;
-        if (d2 < best[i]) { best[i] = d2; who[i] = k; }
+        // whose hair covers it deepest, not whose middle is nearest: where the stroke narrows in
+        // a corner, the thin sample's edge would leave a white sliver inside the thick one
+        const e2 = d2 / (r * r);
+        if (e2 < best[i]) { best[i] = e2; who[i] = k; }
         const ahead = px * q.dx + py * q.dy;                 // the paint's front stays under the hair
         if (!last && ahead > 0.3 * r) continue;
         if (q.t < arr[i]) arr[i] = q.t;
@@ -130,7 +133,7 @@
       for (let i = 0; i < N; i++) {
         if (who[i] < 0) continue;
         const q = S[who[i]], X = (i % w) + x0, Y = ((i / w) | 0) + y0;
-        const e = Math.sqrt(best[i]) / q.r + (1.3 * (noise(X / 5, Y / 5, sd) - 0.5) + 3.4 * (fbm(X / 60, Y / 60, sd + 2, 2) - 0.5)) / q.r;
+        const e = Math.sqrt(best[i]) + (1.3 * (noise(X / 5, Y / 5, sd) - 0.5) + 3.4 * (fbm(X / 60, Y / 60, sd + 2, 2) - 0.5)) / q.r;
         m[i] = 1 - smooth(1 - 2.2 / q.r, 1, e + 0.03);
       }
     }

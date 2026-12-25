@@ -619,6 +619,30 @@ down; a tighter frame with the drop wholly against the moon or the trees.
 - **The handle is long, so its lean needs smoothing.** Leaning into the velocity turned it by 8
   degrees in one frame at a small stroke's bend; the mean over a third of a second cured it. The
   frame-by-frame scan found it, no still would have.
+- **Owner, 2026-12-25, on the preview: every number is said once.** "First the number, a pause and
+  then the number again is annoying; for Elif-Ba it is fine." Each place had the name, the count and
+  the name again ("drie. Een, twee, drie. Drie."). Now the numeral is written in silence and the
+  count ends on it; the numeral lights up as its word falls, so the sign and the word still meet.
+  Say-pause-say belongs to Elif-Ba alone: don't carry it into another series.
+- **The Arabic film is mirrored, not translated:** the number line starts top right, the numeral
+  stands right of its things, the rows are counted from the right (two Arabic children's lessons
+  do the same). Inside a number nothing is mirrored: ١٢ has its tens on the left and they are
+  written first.
+- **How the Arabic digits are written** (watched frame by frame in an Egyptian school lesson,
+  youtube `crlP-0-7QBk`, 0:14-1:32; web searches gave nothing usable): ١ down; ٢ and ٣ from the
+  right tip across the cups to the left tip, then down the stem; ٤ from the top right, winding to
+  the bottom right; ٥ from the top, clockwise; ٦ from the left tip over the bar, then down; ٧ from
+  the top right down and up to the left; ٨ from the left foot up and down to the right; ٩ from the
+  loop's right side, under and round it, then down; ٠ one dab.
+- **White slivers in the corners of numerals.** Each pixel took its edge from the nearest sample of
+  the stroke; where the stroke narrows in a bend, the thin sample's edge ran through the thick
+  one's paint. Take the sample that covers the pixel deepest (distance over radius). The first
+  guess (paint that never arrives) was wrong: a crop before and after showed it at once. They were
+  in the first preview too and I had not seen them: look at every numeral at full size.
+- **Arabic voice:** ElevenLabs had 20 credits left, about 85 are needed, so voice B has to wait
+  for 2027-01-12. A free Microsoft voice (`counting/voice_ar.py`, `ar-SA-ZariyahNeural`) with
+  voice B's child shift stands in. Whisper gets every count right in the film's own sound, but
+  not the words one by one: judge a count as a count.
 - **A folder named like a standard module breaks the repo** (`numbers/`, 2026-12-25): numpy,
   fractions and statistics import `numbers`. It showed only when the renderer reached numpy.
 
