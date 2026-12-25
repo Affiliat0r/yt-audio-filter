@@ -646,6 +646,23 @@ down; a tighter frame with the drop wholly against the moon or the trees.
 - **A folder named like a standard module breaks the repo** (`numbers/`, 2026-12-25): numpy,
   fractions and statistics import `numbers`. It showed only when the renderer reached numpy.
 
+## Picture book (first words; brief agreed 2026-12-25, not built yet)
+
+The owner asked for "an image based arabic/english/dutch/turkish learning video" and to be grilled
+on it. Their answers, which are the standing rules of this series:
+
+- **One film per language**, same pictures; Arabic, English, Dutch, Turkish. No languages mixed.
+- **A picture book** holds it together (they chose it over "one day, morning to night" and over
+  another growing painting): the brush paints a page, the page turns, at the end the book is
+  leafed through once more. In Arabic it opens from the right.
+- **Painted live by the brush**, and the brush also writes the word. The bare word, no article.
+- **Each word is said once**, and all of them once more at the end; never back to back.
+- **20 words, up to 6 minutes** (the owner's exception to the five-minute rule, this series only),
+  from four groups: home and toys, food and drink, animals, mosque and moon.
+- **Animals are allowed here, without faces** (no eyes, no mouth); still no people.
+- **For toddlers of 2 to 4:** picture and voice first, the written word comes after.
+- **Voice:** build with a free voice, voice B goes in after 2027-01-12, nothing online before that.
+
 ---
 
 # Part III — Incidents
