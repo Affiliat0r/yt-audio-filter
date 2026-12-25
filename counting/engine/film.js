@@ -56,8 +56,8 @@
   // ------------------------------------------------------------------ what each cell holds
   const NUM_SPEED = 455, THING_SPEED = 560;
   function numeral(n) {
-    const s = String(n), two = s.length > 1, HH = two ? 415 : 530, wid = 0.66 * HH, gap = two ? (s[0] === "2" ? 78 : 42) : 0, r = two ? 38 : 50;
-    const x0 = (two ? (s[0] === "2" ? 406 : 392) : 425) - (s.length * wid + (s.length - 1) * gap) / 2, y0 = 540 - HH / 2, strokes = [];
+    const s = String(n), two = s.length > 1, HH = two ? 415 : 530, wid = 0.66 * HH, gap = two ? (s[0] === "2" ? 62 : 42) : 0, r = two ? 38 : 50;
+    const x0 = (two ? (s[0] === "2" ? 430 : 392) : 425) - (s.length * wid + (s.length - 1) * gap) / 2, y0 = 540 - HH / 2, strokes = [];
     [...s].forEach((ch, k) => {
       // "1" fills only the left part of its box: moved to the middle of it
       const ox = x0 + k * (wid + gap) + (ch === "1" ? 0.07 * HH : 0);
@@ -341,14 +341,19 @@
   const VERT = "varying vec2 vUv; varying vec2 vP; void main(){ vUv = vec2(uv.x, 1.0 - uv.y); vec4 w = modelMatrix * vec4(position, 1.0); vP = vec2(w.x, -w.y); gl_Position = projectionMatrix * viewMatrix * w; }";
   const COMMON = `
     varying vec2 vUv; varying vec2 vP;
-    uniform sampler2D tK, tB, tT, tWash, tTooth; uniform vec2 uRes; uniform float uT, uDone, uGlow, uTime, uPulse[24], uIsTile;
+    uniform sampler2D tK, tB, tT, tWash, tTooth; uniform vec2 uRes; uniform float uT, uDone, uGlow, uTime, uPulse[24], uIsTile; uniform vec3 uSpot[3]; uniform float uDim;
     const vec3 PAPER = vec3(${P.PAPER.map((v) => v.toFixed(4)).join(",")});
     float hsh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1,0)), f.x), mix(hsh(i + vec2(0,1)), hsh(i + vec2(1,1)), f.x), f.y); }
     float tooth(vec2 p){ return texture2D(tTooth, p / 1024.0).r; }
     // the light of the room: a window, and leaves outside it that hardly move
     vec3 daylight(vec2 p){ vec2 q = p / 620.0; float a = vn(q * 1.0 + vec2(uTime * 0.045, uTime * 0.02)) * 0.6 + vn(q * 2.3 - vec2(uTime * 0.06, 0.0)) * 0.4;
-      return mix(vec3(0.945, 0.952, 0.975), vec3(1.03, 1.015, 0.985), smoothstep(0.28, 0.68, a)); }
+      vec3 l = mix(vec3(0.945, 0.952, 0.975), vec3(1.03, 1.015, 0.985), smoothstep(0.28, 0.68, a));
+      if (uDim > 0.001) {                               // the last count: a pool of light on the number being said, the rest in shade
+        float s = 0.0; for (int i = 0; i < 3; i++) { vec2 e = abs(p - uSpot[i].xy) / vec2(1010.0, 590.0); s = max(s, uSpot[i].z * (1.0 - smoothstep(0.80, 1.16, pow(pow(e.x, 3.4) + pow(e.y, 3.4), 1.0 / 3.4)))); }
+        l *= mix(vec3(1.0), mix(vec3(0.50, 0.515, 0.58), vec3(1.07, 1.05, 1.0), s), uDim);
+      }
+      return l; }
     vec3 sheet(){
       float h = tooth(vP), hu = tooth(vP + vec2(-1.6, -1.3));
       vec3 paper = PAPER * (1.0 + 0.115 * (h - hu));
@@ -376,8 +381,9 @@
       }
       return c;
     }`;
+  const spots = [new T.Vector3(), new T.Vector3(), new T.Vector3()], dim = { value: 0 };      // shared by every part of the sheet
   const uni = (o) => ({ tK: { value: blank4 }, tB: { value: blank4 }, tT: { value: blank1 }, tWash: { value: washTex }, tTooth: { value: toothTex }, uRes: { value: new T.Vector2(1, 1) },
-    uT: { value: -1 }, uDone: { value: 0 }, uGlow: { value: 0 }, uTime: { value: 0 }, uPulse: { value: new Float32Array(24) }, uIsTile: { value: 0 }, ...o });
+    uT: { value: -1 }, uDone: { value: 0 }, uGlow: { value: 0 }, uTime: { value: 0 }, uPulse: { value: new Float32Array(24) }, uIsTile: { value: 0 }, uSpot: { value: spots }, uDim: dim, ...o });
   const flat = (frag, u) => new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false });
   // the table (linen), and the sheet lying on it with its torn edge and its shadow
   const ground = new T.Mesh(new T.PlaneGeometry(PW * 1.7, PH * 1.9), flat(COMMON + `
@@ -438,6 +444,12 @@
       const u = q.mesh.material.uniforms; u.uTime.value = tt; u.uT.value = tt; u.uDone.value = tt >= BACK && q.n < 20 ? 1 : 0;
       const a = u.uPulse.value; a.fill(0); for (const p of q.pulses) a[p.id] = Math.max(a[p.id], env(tt, p));
       u.uGlow.value = tt >= BACK ? env(tt, recap[q.n - 1]) : 0;
+    }
+    // each number lit from just before its word until the next one's turn
+    dim.value = tt < BACK ? 0 : smooth(recap[0].t - 0.75, recap[0].t - 0.1, tt) * (1 - smooth(recap[19].t + recap[19].d + 0.1, recap[19].t + recap[19].d + 0.9, tt));
+    if (dim.value > 0) {
+      const lit = recap.map((r, i) => ({ n: r.n, w: smooth(r.t - 0.2, r.t + 0.04, tt) * (i < 19 ? 1 - smooth(recap[i + 1].t - 0.16, recap[i + 1].t + 0.1, tt) : 1) })).filter((q) => q.w > 0).slice(-3);
+      spots.forEach((s, i) => { const q = lit[i]; if (!q) return s.set(0, 0, 0); const c = cellAt(q.n); s.set(c.X + W / 2, c.Y + H / 2, q.w); });
     }
     B.pose(tt < BACK ? brushAt(tt) : null);
     renderer.setRenderTarget(shot); renderer.render(scene, cam);
