@@ -214,7 +214,13 @@ leaf film (a computed, ray-traced scene), and whatever comes next.
 - `upload_with_explicit_metadata` (category, chapters, credits) then
   `set_thumbnail`; YouTube chapters need the first at 0:00 and each ≥ 10 s.
 - **YouTube's daily upload limit** (`400 … exceeded the number of videos they may
-  upload`) is per channel and resets within a day; retrying sooner does not help.
+  upload`) is per channel. It can lift the same day: on 2026-12-25 four uploads went
+  through, the fifth was refused at 11:47, and at 14:01 all five remaining ones were
+  accepted. So retry every two hours in the background with a script that is safe to
+  rerun; don't hammer it, and don't wait a whole day.
+- **A studio property is only clear after days, and never for good.** Read
+  `contentDetails.regionRestriction` back the day after an upload (`blocked` lists
+  countries; `allowed: ['CA']` means blocked everywhere but Canada) and tell the owner.
 - Thumbnails are rate-limited per channel (~10 back to back earns a 429); pace them.
 - **`set_thumbnail` straight after the upload can fail while YouTube is still
   processing the file** (it returns False, non-strict). Retry once processing is
@@ -963,8 +969,10 @@ look only at episodes released since this date.
 - Paw Patrol's "Schiet Te Hulp" videos recycle the same shorts; use full episodes.
 - Check the audio language per video: `hLrl__9e1us` sits on the Turkish channel
   and speaks Dutch.
-- Paw Patrol taken from Nick Jr. (`FmUsluvTyH4`) was blocked worldwide; the one from
+- Paw Patrol taken from Nick Jr. (`FmUsluvTyH4`) was blocked worldwide; one from
   the official "PAW Patrol Nederlands" channel (`PSc6YQ_Mf54`) still plays.
+  **Corrected 2026-12-25:** the official channel is not a safe source either.
+  `15vUVfQWoz8` came from it and a day later plays only in Canada: two of three blocked.
 
 ## 2026-12-24 — the channel's duplicate check could not see 58 of 81 uploads
 

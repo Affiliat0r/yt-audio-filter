@@ -520,10 +520,10 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 1b | `karisik` | every letter again, shuffled (no alphabet neighbours side by side): 3 s of silence to name it, then Diyanet says it once | 4:19 | `qFJ9_XT1epQ` |
 | 3b | `karisik_hareke` | every letter once with one hareke (10 fetha, 9 kesra, 9 damme), shuffled like 1b: 3 s of silence, then Diyanet's syllable | 3:58 | `zzhI0SOHXZQ` |
 | 3b paper | `karisik_hareke --style paper --voice b` | 16 letters (5 fetha, 6 kesra, 5 damme) painted by the 3D brush, then said, 3 s, said again; voice B | 4:58 | `N7cRWyYhb6w` |
-| 1, 1b, 4 paper | `harfler_1/_2`, `karisik_1/_2`, `yazilis` (`--style paper --voice b`) | the same lessons with the 3D brush, in parts under five minutes; `yazilis` is ders 4's words written, then said syllable by syllable while the brush points | 3:08–4:58 | – |
-| 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | – |
-| 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | – |
-| 5 paper | `harekeli --style paper --voice b` | the ten rows, the brush adding the harakat, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | – |
+| 1, 1b, 4 paper | `harfler_1/_2`, `karisik_1/_2`, `yazilis` (`--style paper --voice b`) | the same lessons with the 3D brush, in parts under five minutes; `yazilis` is ders 4's words written, then said syllable by syllable while the brush points | 3:08–4:58 | `Sa3QzY6vfOQ`, `Swjf7ES4ZT4`; `fRhndGcQBBo`, `aJuThPGSSy8`; `gQxdSDQEHxM` |
+| 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | `isNA6iuXNKA` |
+| 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | `MfHDSrreAJw`, `k3KRnhWrkCY` |
+| 5 paper | `harekeli --style paper --voice b` | the ten rows, the brush adding the harakat, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | `gY2bMDSJfJ0` |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
 
@@ -555,8 +555,8 @@ tests between letters"), no narrator. Don't add them back without asking. Every
 render goes to the owner for an OK before anything is uploaded.
 
 **YouTube's daily upload limit** surfaces as `400 ... exceeded the number of
-videos they may upload`. It is per channel and resets within a day; it is not a
-quota-units problem and retrying the same day does not help.
+videos they may upload`. It is per channel and not a quota-units problem. It can lift
+within hours (2026-12-25: refused at 11:47, accepted at 14:01), so retry every two hours.
 
 **The only voice is Diyanet's human recordings** (kuran.diyanet.gov.tr/elifba,
 plus Osman Şahin's besmele). Arabic TTS was tested and rejected (Whisper heard

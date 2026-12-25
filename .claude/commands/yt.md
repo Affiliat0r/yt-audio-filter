@@ -43,9 +43,10 @@ prevent it, because Content ID fingerprints the picture. If the request names
 one of these, say so *before* spending the GPU hours. Niloya, Riko, Hop Hop
 Baykuş, Sevimli Dostlar, ABC songs and the Quran renders all pass.
 
-**Paw Patrol** is a studio property too: a source from Nick Jr. was blocked worldwide,
-one from the official "PAW Patrol Nederlands" channel still plays. Take that channel,
-and say the risk.
+**Paw Patrol** is a studio property too: two of three uploads are blocked (2026-12-25),
+one from Nick Jr. and one from the official "PAW Patrol Nederlands" channel, which plays
+only in Canada. Say before rendering that it will probably be blocked, and check
+`regionRestriction` the day after.
 
 **Gecko TR is used up** (checked 2026-12-24): only episodes released since then can be
 new. Test every pick with `scripts/gecko_overlap.py`.
