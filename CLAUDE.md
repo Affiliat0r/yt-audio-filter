@@ -527,10 +527,9 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
 
-**The numbers videos are a series of their own, not Elif-Ba** (owner, 2026-12-24); they only
-share this engine. `python -m elifba.render getallen|numbers|sayilar --style paper --voice b`
--> `output/numbers/numbers_<nl|en|tr>.mp4`: 1–20, the numeral painted, then its dots in a
-ten-frame. Never "Elif-Ba" in their names, titles, thumbnails or playlist. Not published yet.
+**The numbers videos are not Elif-Ba** (owner, 2026-12-24) and were made again from scratch on
+2026-12-25: see "Counting films (`counting/`)" below. The old ten-frame lessons
+(`getallen|numbers|sayilar`) still render here, to `output/numbers/`, but are superseded.
 
 Ders 4 follows the owner's call (2026-11-16) that reading words comes before
 cezm ("too premature"). Its words are the fetha unit's three-syllable words;
@@ -633,6 +632,33 @@ site's helpers one for one; `tests/test_elifba.py` pins them.
 
 **YouTube chapters** need the first at 0:00 and each at least 10 s; the
 storyboard marks one per row of seven letters, and a test holds it to that.
+
+## Counting films (`counting/`)
+
+1 to 20 in Dutch, English and Turkish, "from scratch, brush based, premium" (owner, 2026-12-25).
+**One big watercolour that grows:** a sheet with a pencil sketch of twenty places (sky, orchard,
+garden, water); the camera goes from place to place, the brush paints the numeral, then that many
+things, each counted as it gets its colour; from 11 on ten are painted already ("tien ... elf,
+twaalf"). Nothing disappears: at the end the camera draws back over the finished painting and all
+twenty are counted once more. Under five minutes, no besmele, no music, no sound effects, no creatures.
+
+```bash
+python -m counting.render nl --timeline      # length, and when the camera is where
+python -m counting.render nl --stills 8,60   # PNG frames
+python -m counting.render nl --range 0,28    # a preview slice (same frames, same voice)
+python -m counting.render nl                 # -> output/numbers/numbers_nl.mp4
+```
+
+| File | Role |
+|---|---|
+| `counting/engine/paint.js` | watercolour as data: absorbance, pooled rims, *when* the paint arrives at every pixel |
+| `counting/engine/art.js` | the numerals' strokes in taught order, the twenty things, where they stand |
+| `counting/engine/brush.js` | the 3D brush, derived from Elif-Ba's |
+| `counting/engine/film.js` | timeline (from the lengths of the spoken words), camera, brush motion, shaders |
+| `counting/render.py` | Playwright + Edge into NVENC; mixes the voice (voice B, `elifba/audio/dub_b/audio/numbers_tts`) |
+
+**Never name a folder here after a standard module:** this one was `numbers/` for an hour and
+broke numpy for everything run from the repo root.
 
 ### Legacy Streamlit UI (superseded)
 

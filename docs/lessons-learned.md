@@ -588,6 +588,36 @@ down; a tighter frame with the drop wholly against the moon or the trees.
 
 ---
 
+## Counting films (`counting/`, 1 to 20)
+
+- **Owner, 2026-12-25: "make new videos from scratch. Should be brush based though. Should be
+  premium."** The first set was an Elif-Ba lesson with numerals in it: the same desk, one dab per
+  unit in a pencilled grid. A new series needs its own idea, not another subject in an old frame.
+  The idea here: **one painting that grows**, so every number stays, and the end is a reward (the
+  whole picture) as well as a repetition.
+- **Pencil first, colour after.** Every thing is already sketched on the sheet, so the child sees
+  what is coming, a shape reads at once, and the brush needs only one or two strokes for it.
+  Small parts (stems, leaves, baskets) stand coloured already: one brush, one colour per number,
+  so no dipping and no colour out of nowhere.
+- **What made the paint look real** (`paint.js`, all of it data on the shape, drawn by one shader):
+  absorbance instead of a colour blend (Beer-Lambert), two pigments running into each other, a dark
+  line just inside the edge, a highlight left as bare paper, and an *arrival time per pixel*. Under
+  the hair the paint comes with the stroke; beyond it the water carries it to the pencil line as a
+  front (the eikonal equation, fast sweeping). Taking the nearest stroke's time instead left
+  straight cuts through a wash. A bare stroke must not flow at all: the 8 filled ahead of the
+  brush from its own crossing.
+- **Grain has a scale.** Paper tooth of ~10 px read as felt and made the pigment look like
+  camouflage; at 3-5 px with half the contrast it is paper.
+- **Counting on from ten:** from 11 on ten things are painted before the camera arrives. Counting
+  all of them every time would be 210 things; this is 110, and it teaches ten-and-some.
+- **The handle is long, so its lean needs smoothing.** Leaning into the velocity turned it by 8
+  degrees in one frame at a small stroke's bend; the mean over a third of a second cured it. The
+  frame-by-frame scan found it, no still would have.
+- **A folder named like a standard module breaks the repo** (`numbers/`, 2026-12-25): numpy,
+  fractions and statistics import `numbers`. It showed only when the renderer reached numpy.
+
+---
+
 # Part III — Incidents
 
 ## 2026-11-21 — "YouTube is blocking us" was a stale yt-dlp
