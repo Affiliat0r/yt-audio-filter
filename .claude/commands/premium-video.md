@@ -76,7 +76,7 @@ the owner approves the render. Never commit a video file to git.
 
 `upload_with_explicit_metadata` (category, chapters with the first at 0:00 and
 each ≥ 10 s, credits such as Diyanet) and `set_thumbnail`; pace thumbnails;
-the daily upload limit resets within a day.
+the daily upload limit can lift within hours: retry every two hours.
 
 ## 8. Every time, unasked: keep the lessons current
 

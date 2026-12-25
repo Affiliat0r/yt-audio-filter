@@ -96,4 +96,4 @@ length limits and the YouTube chapter rules.
 - **Diyanet's word recordings** in ders 2 call alif "hemze". The letter on its own
   uses the ders 1 recording, so it is still "Elif".
 - **YouTube's daily upload limit** ("exceeded the number of videos they may
-  upload") resets within a day; retrying sooner does not help.
+  upload") can lift within hours: retry every two hours with a script that is safe to rerun.
