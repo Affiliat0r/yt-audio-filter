@@ -129,6 +129,7 @@
     return { x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f, z };
   }
   function camera(tt) {
+    if (window.__VIEW) return window.__VIEW;                               // a fixed view, for the thumbnail
     if (tt < INTRO) return { ...wide, z: WIDE * (1 + 0.012 * tt / INTRO) };
     const c1 = cells[0];
     if (tt < c1.arrive) return dolly({ ...wide, z: WIDE * 1.012 }, home(c1, 0), minJerk((tt - c1.leave) / (c1.arrive - c1.leave)));
@@ -383,7 +384,7 @@
     quad.material = outMat; outMat.uniforms.fade.value = smooth(0, 0.5, tt) * (1 - smooth(FADE, END, tt)); outMat.uniforms.seed.value = (tt * 7.31) % 1; renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
     return n;
   };
-  window.__probe = { camera, brushAt, cells, END, BACK,
+  window.__probe = { sheet: { PW, PH, MY, W, H }, camera, brushAt, cells, END, BACK,
     /** When each thing the brush paints is fully coloured, against when the camera leaves it. */
     late: () => cells.map((c) => { if (!c.mesh) buildCell(c); return { n: c.n, end: c.end, late: Math.max(...c.things.filter((q) => !q.done).map((q) => q.late)) }; }) };
 })();

@@ -624,6 +624,15 @@ down; a tighter frame with the drop wholly against the moon or the trees.
   the name again ("drie. Een, twee, drie. Drie."). Now the numeral is written in silence and the
   count ends on it; the numeral lights up as its word falls, so the sign and the word still meet.
   Say-pause-say belongs to Elif-Ba alone: don't carry it into another series.
+- **Withdrawn, 2026-12-25.** The owner stopped the upload and had the Dutch film deleted: "it
+  starts the counts from 1 or 10, which is immensely annoying and wasteful", and "don't like the
+  robotic sound, use ElevenLabs". **Rules:** a number is said *once in the whole film*; a count
+  never starts over, not at 1, not at 10, not as a last round. How many it is must be *seen*, not
+  counted aloud again. The first complaint ("the number, a pause, the number again") was already
+  about this; I took it as narrowly as I could, removed two of the three repeats and kept the
+  recount. When an owner calls something irritating, remove its cause, not its smallest form.
+- **The robotic sound was our own child shift** (the WORLD vocoder in ``dub.childify``) over clean
+  ElevenLabs takes. New series use the ElevenLabs recording as it is.
 - **The Arabic film is mirrored, not translated:** the number line starts top right, the numeral
   stands right of its things, the rows are counted from the right (two Arabic children's lessons
   do the same). Inside a number nothing is mirrored: ١٢ has its tens on the left and they are

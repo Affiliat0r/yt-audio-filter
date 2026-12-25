@@ -114,6 +114,7 @@ def main() -> None:
     ap.add_argument("--range", help="START,END in seconds")
     ap.add_argument("--timeline", action="store_true")
     ap.add_argument("--out", help="folder for the stills")
+    ap.add_argument("--thumbnail", action="store_true", help="the title and the middle of the finished painting, 1280x720")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     pw, browser, page, errors = open_page(args.lang)
@@ -124,6 +125,14 @@ def main() -> None:
             for c in info["cells"]:
                 print(f"  {c['n']:>2}  leaves {c['leave']:7.2f}  there {c['arrive']:7.2f}  done {c['end']:7.2f}  ({c['end'] - c['leave']:.1f} s)")
             print(f"  recap from {info['recap']:.2f}")
+        elif args.thumbnail:
+            from PIL import Image
+            import io
+            page.evaluate("window.__VIEW = { x: __probe.sheet.PW / 2, y: 1640, z: 0.337 }")
+            page.evaluate(f"seek({info['recap'] + 2.6})")
+            out = OUT / f"numbers_{args.lang}_thumb.jpg"
+            Image.open(io.BytesIO(page.screenshot(type="png"))).convert("RGB").resize((1280, 720), Image.LANCZOS).save(out, quality=93)
+            print(out)
         elif args.stills:
             d = Path(args.out) if args.out else OUT / "stills"
             d.mkdir(parents=True, exist_ok=True)
