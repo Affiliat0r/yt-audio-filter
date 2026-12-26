@@ -26,7 +26,7 @@
     const units = ls.reduce((a, l) => a + l[0], 0) + GAP * (ls.length - 1), x = Math.min(178, 800 / units), r = 0.125 * x, y0 = 72, strokes = [];
     let ox = -units * x / 2;
     ls.forEach(([w, way]) => {
-      way.split("/").forEach((s) => {
+      if (way) way.split("/").forEach((s) => {
         let pts = [];
         s.split("|").forEach((c) => {
           const q = c.trim().split(/\s+/).map((xy) => { const [a, b] = xy.split(",").map(Number); return [ox + a * x, y0 + b * x, r]; });
@@ -208,7 +208,7 @@
       vec3 paper = PAPER * 1.02 * (1.0 + 0.105 * (h - hu));
       vec3 wash = texture2D(tWash, uv).rgb * 1.2 * (1.0 + 0.42 * (0.5 - h)), ab = vec3(0.0); float wet = 0.0, ln = 0.0, on1, on2; vec4 b1, b2;
       coat(tK, tB, tT, uv, h, ab, wet, ln, b1, on1); coat(tK2, tB2, tT2, uv, h, ab, wet, ln, b2, on2);
-      vec3 c = paper * exp(-ab - wash * (1.0 - 0.7 * b1.a * on1));
+      vec3 c = paper * exp(-ab - wash * (1.0 - 0.94 * b1.a * on1));
       ln *= smoothstep(0.10, 0.62, ln * 0.75 + (h - 0.42) * 0.9 + 0.12);
       c *= mix(vec3(1.0), vec3(0.20, 0.175, 0.17), 0.86 * ln);
       if (wet > 0.01) {

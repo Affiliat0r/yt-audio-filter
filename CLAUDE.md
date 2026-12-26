@@ -635,6 +635,10 @@ storyboard marks one per row of seven letters, and a test holds it to that.
 
 ## Counting films (`counting/`)
 
+**Withdrawn by the owner on 2026-12-25; its successor is the number train:** `python -m counting.train
+nl [--count 5]` -> `output/numbers/train_nl*.mp4`. One wagon per number, every number said once in the
+whole film, a count never restarts, plain ElevenLabs voice. What follows describes the withdrawn films.
+
 1 to 20 in Dutch, English, Turkish and Arabic, "from scratch, brush based, premium" (owner, 2026-12-25).
 **One big watercolour that grows:** a sheet with a pencil sketch of twenty places (sky, orchard,
 garden, water); the camera goes from place to place, the brush paints the numeral, then that many

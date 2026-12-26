@@ -28,9 +28,25 @@ LANGS = ("nl", "en", "tr", "ar")
 #: picture, Dutch, English, Turkish, Arabic (owner's OK on the twenty words: 2026-12-25)
 WORDS = [
     ("house", "huis", "house", "ev", "بَيْت"),
+    ("door", "deur", "door", "kapı", "بَاب"),
+    ("chair", "stoel", "chair", "sandalye", "كُرْسِيّ"),
+    ("book", "boek", "book", "kitap", "كِتَاب"),
+    ("ball", "bal", "ball", "top", "كُرَة"),
+    ("car", "auto", "car", "araba", "سَيَّارَة"),
     ("apple", "appel", "apple", "elma", "تُفَّاحَة"),
+    ("bread", "brood", "bread", "ekmek", "خُبْز"),
+    ("milk", "melk", "milk", "süt", "حَلِيب"),
+    ("egg", "ei", "egg", "yumurta", "بَيْضَة"),
+    ("date", "dadel", "date", "hurma", "تَمْرَة"),
     ("cat", "kat", "cat", "kedi", "قِطَّة"),
+    ("bird", "vogel", "bird", "kuş", "عُصْفُور"),
+    ("fish", "vis", "fish", "balık", "سَمَكَة"),
+    ("sheep", "schaap", "sheep", "koyun", "خَرُوف"),
+    ("butterfly", "vlinder", "butterfly", "kelebek", "فَرَاشَة"),
     ("mosque", "moskee", "mosque", "cami", "مَسْجِد"),
+    ("lantern", "lantaarn", "lantern", "fener", "فَانُوس"),
+    ("palm", "palmboom", "palm tree", "palmiye", "نَخْلَة"),
+    ("moon", "maan", "moon", "ay", "قَمَر"),
 ]
 
 

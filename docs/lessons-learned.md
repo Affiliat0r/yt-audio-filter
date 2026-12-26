@@ -636,6 +636,9 @@ down; a tighter frame with the drop wholly against the moon or the trees.
   counted aloud again. The first complaint ("the number, a pause, the number again") was already
   about this; I took it as narrowly as I could, removed two of the three repeats and kept the
   recount. When an owner calls something irritating, remove its cause, not its smallest form.
+- **The new idea, the number train (`counting/train.py`, `engine/train.js`):** each number paints
+  one more wagon with that many things on it; the number is said once in the whole film and the
+  quantity is seen. The full train drives past at the end, in silence. Shown as five wagons first.
 - **The robotic sound was our own child shift** (the WORLD vocoder in ``dub.childify``) over clean
   ElevenLabs takes. New series use the ElevenLabs recording as it is.
 - **The Arabic film is mirrored, not translated:** the number line starts top right, the numeral
