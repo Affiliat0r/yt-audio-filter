@@ -317,6 +317,26 @@ def _word_index(word: str) -> int | None:
     return words.index(word) + 1 if word in words else None
 
 
+def whole_word(k: int, words: list, name: str) -> tuple:
+    """Word ``k`` (from 1) of ``words``, spoken as one word, and when each syllable starts in it.
+
+    Owner, 2026-12-26: the full words were "absolutely wrong". They had been glued together
+    from lone syllables, and اَمِنَ was heard as "ami nani". A word is only right when it is
+    spoken as a word."""
+    base = take(name, words)
+    folder = OUT / name
+    if not (folder / f"{len(words)}.wav").exists():
+        split(base, folder)
+    data = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))
+    st = data["alignment"]["character_start_times_seconds"]
+    pos = 0
+    for w in words[:k - 1]:
+        pos = data["text"].index(w, pos) + len(w)
+    i = data["text"].index(words[k - 1], pos)
+    at = [st[i + j] for j, ch in enumerate(words[k - 1]) if ch not in HARAKAT]
+    return folder / f"{k}.wav", [round(t - at[0], 3) for t in at]
+
+
 def word_file(word: str) -> Path | None:
     """The word as the lesson says it: syllable by syllable, slowed (see syllables)."""
     k = _word_index(word)

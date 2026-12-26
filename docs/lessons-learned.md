@@ -474,6 +474,11 @@ and *voice B* (`--voice b`, `elifba/dub.py`), at the owner's request.
 - **Publishing a batch (`scripts/upload_elifba_brush.py`):** it reads the titles on the
   channel before each upload, writes each id to `state/` at once and stops at the daily
   limit, so a rerun carries on without duplicates.
+- **A word must be spoken as a word (owner, 2026-12-26: "absolutely wrong"; ders 5 taken
+  offline).** The words of ders 4 and 5 were glued from separate syllables: Whisper heard
+  اَمِنَ as "ami nani" and عَدَدَ as "ah dah dah". Whole-word takes are heard as the words
+  (`tts_arabic.whole_word`). Whisper had judged the syllables, never the joined words: check the
+  clip the film actually plays, and let the owner hear new audio before a render.
 - **Lone short syllables from text-to-speech, after all (`tts_syllables.py`):** the engine
   cannot say بِ, but it says بي perfectly. All 28 kesras and dammes were said long, as pairs
   in two takes ("بي بو. تي تو.", 197 characters, about 80 credits), and cut to 0.46 s with the

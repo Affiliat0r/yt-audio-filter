@@ -523,7 +523,7 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 1, 1b, 4 paper | `harfler_1/_2`, `karisik_1/_2`, `yazilis` (`--style paper --voice b`) | the same lessons with the 3D brush, in parts under five minutes; `yazilis` is ders 4's words written, then said syllable by syllable while the brush points | 3:08–4:58 | `Sa3QzY6vfOQ`, `Swjf7ES4ZT4`; `fRhndGcQBBo`, `aJuThPGSSy8`; `gQxdSDQEHxM` |
 | 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | `isNA6iuXNKA` |
 | 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | `MfHDSrreAJw`, `k3KRnhWrkCY` |
-| 5 paper | `harekeli --style paper --voice b` | the ten rows, the brush adding the harakat, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | `gY2bMDSJfJ0` |
+| 5 paper | `harekeli --style paper --voice b` | the ten rows, the brush adding the harakat, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | removed 2026-12-26 (words wrong) |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
 

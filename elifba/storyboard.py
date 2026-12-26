@@ -399,14 +399,12 @@ def harekeli_items() -> List[Dict]:
     words.sort(key=lambda w: len(w["syllables"]))             # three syllables first, then four
     if ARABIC_VOICE == "tts":
         # the paper lesson: as many words as fit after the rows, written and said like ders 3's
-        from elifba.tts_syllables import joined
+        from elifba.tts_arabic import readable, whole_word
         kept = []
         for w in words:
             if w["text"] not in PAPER_WORDS_5:
                 continue
-            clusters = re.findall(r"[ء-ي][ً-ْٰ۪]*", w["text"])
-            sound, said = joined([("ا" if cl[0] in "اأ" else cl[0], x["hareke"]) for cl, x in zip(clusters, w["syllables"])],
-                                 str(PAPER_WORDS_5.index(w["text"]) + 1))
+            sound, said = whole_word(PAPER_WORDS_5.index(w["text"]) + 1, [readable(x) for x in PAPER_WORDS_5], "ders5_words")
             for row in items:
                 row["pause"] = 1.8         # the rows give the words the seconds they need
             kept.append({"text": w["text"], "letter": w["letter"], "sound": sound, "said": said, "mark": w["mark"]})
