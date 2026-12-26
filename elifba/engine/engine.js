@@ -2200,7 +2200,7 @@
     };
     const hearings = beatsIn("letter", sc.start, sc.end + 0.01);
     hearings.forEach((h, hi) => {
-      sc.said.forEach((o, j) => move(at[j], h.t + o - 0.04, j ? 0.24 : 0.38));
+      sc.said.forEach((o, j) => move(at[j], h.t + o - 0.04, j ? Math.min(0.24, 0.95 * (o - sc.said[j - 1])) : 0.38));   // spoken whole, the syllables follow quickly
       const end = h.t + h.dur;
       if (hi < hearings.length - 1) move(at[0], end + 0.9, 0.5);        // ready under the first letter
       else move({ ...REST }, end + 0.75, 0.6);

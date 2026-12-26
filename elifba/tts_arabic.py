@@ -337,16 +337,20 @@ def whole_word(k: int, words: list, name: str) -> tuple:
     return folder / f"{k}.wav", [round(t - at[0], 3) for t in at]
 
 
+def _items() -> list:
+    return json.loads((OUT / "takes" / "words.json").read_text(encoding="utf-8"))["items"]
+
+
 def word_file(word: str) -> Path | None:
-    """The word as the lesson says it: syllable by syllable, slowed (see syllables)."""
+    """The word as the lesson says it: spoken whole (see whole_word)."""
     k = _word_index(word)
-    return None if k is None else syllables(k)[0]
+    return None if k is None else whole_word(k, _items(), "words")[0]
 
 
 def word_onsets(word: str) -> list:
     """When each syllable starts in ``word_file(word)``, in seconds: the brush points there."""
     k = _word_index(word)
-    return [] if k is None else syllables(k)[1]
+    return [] if k is None else whole_word(k, _items(), "words")[1]
 
 
 if __name__ == "__main__":

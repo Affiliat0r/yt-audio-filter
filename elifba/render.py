@@ -198,8 +198,8 @@ def main() -> None:
     ap.add_argument("--style", choices=["garden", "paper"], default="garden",
                     help="paper: each letter painted large on a sheet of paper, no garden")
     ap.add_argument("--range", help="START,END in seconds: render only that slice, as a preview")
-    ap.add_argument("--voice", choices=["diyanet", "b", "google"], default="diyanet",
-                    help="b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays. "
+    ap.add_argument("--voice", choices=["diyanet", "b", "plain", "google"], default="diyanet",
+                    help="plain: ElevenLabs as recorded, without the child filter (owner, 2026-12-26: use this). b: Diyanet's recordings re-voiced as a little girl (elifba/dub.py); the besmele stays. "
                          "google: the numbers lessons spoken by Google Cloud TTS (elifba/tts_google.py)")
     args = ap.parse_args()
     from elifba import storyboard
@@ -209,7 +209,7 @@ def main() -> None:
         storyboard.NUMBER_VOICE = "google"
     elif args.voice == "b" and args.lesson in storyboard.NUMBER_LESSONS:
         storyboard.NUMBER_VOICE = "tts"         # voice B from the text, not re-voiced Commons files
-    elif args.voice == "b" and args.style == "paper" and args.lesson in TTS_LESSONS:
+    elif args.voice in ("b", "plain") and args.style == "paper" and args.lesson in TTS_LESSONS:
         storyboard.ARABIC_VOICE = "tts"         # owner, 2026-12-19: Arabic TTS, no more Diyanet s2s
 
     tl = episode(args.lesson, style=args.style)     # the paper style has its own timing (paint, then the silence)
