@@ -376,6 +376,26 @@ def test_brush_ders_5_words_have_a_stroke_order_and_the_lesson_fits(monkeypatch)
         assert js.count(f'"{bare}": [') == 2, bare                  # STROKES and POINTS
 
 
+@NEEDS_AUDIO
+@pytest.mark.parametrize("lesson", ["yazilis", "harekeli"])
+def test_paper_ders_4_and_5_are_said_by_diyanet_and_the_brush_follows(lesson):
+    """The TTS said "masala" for مَثَلَ and "la" for لُ (owner, 2026-12-26: "many pronunciation
+    errors"): these lessons play the human recordings, untouched."""
+    from elifba import storyboard
+    ep = episode(lesson, style="paper")
+    assert ep["duration"] <= MAX_SECONDS
+    assert all(a["path"].startswith(("audio/elifba/", "audio/quran/")) for a in ep["audio"])
+    words = [x for x in ep["scenes"] if x["type"] == "letter"]
+    assert len(words) == (10 if lesson == "yazilis" else 2)
+    js = (Path(__file__).parent.parent / "elifba" / "engine" / "engine.js").read_text(encoding="utf-8")
+    for w in words:
+        bare = "".join(ch for ch in w["text"] if not "\u064b" <= ch <= "\u0652")
+        said = [a for a in ep["audio"] if w["start"] <= a["t"] < w["end"]]
+        assert js.count(f'"{bare}": [') == 2, bare
+        assert len(w["said"]) == len(bare) and w["said"] == sorted(w["said"])
+        assert len(said) == 2 and w["said"][-1] < said[0]["dur"] - 0.2
+
+
 def test_every_numeral_is_written_from_its_top():
     """Traced by geometry, 9 was written from its tail upwards and 3's lower half appeared
     without the brush."""
@@ -415,7 +435,7 @@ def test_title_and_closing_word_stay_inside_the_sheet(lesson):
 
 
 @NEEDS_TTS
-@pytest.mark.parametrize("lesson", ["kelime", "harekeler_1", "harekeli"])
+@pytest.mark.parametrize("lesson", ["kelime", "harekeler_1", "harekeli", "yazilis"])
 def test_no_dot_or_part_of_a_letter_is_left_unpainted(monkeypatch, lesson):
     """ن's dot in نظر was never painted: another letter. Every connected part of every glyph
     must be covered once its sheet is finished."""
@@ -432,7 +452,7 @@ def test_no_dot_or_part_of_a_letter_is_left_unpainted(monkeypatch, lesson):
         browser.close()
         pw.stop()
     bare = [q for q in parts if q["painted"] < 0.7]
-    assert len(parts) > 90 and not bare, bare
+    assert len(parts) > (55 if lesson == "yazilis" else 90) and not bare, bare
 
 
 def test_slowed_words_take_twice_as_long_at_the_same_pitch(tmp_path):

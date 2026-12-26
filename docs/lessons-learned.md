@@ -1016,6 +1016,24 @@ Now every version is scored and the best kept (see Part II).
 **Rule.** Look at every dotted letter inside a word at full resolution, not only
 alone; count the dots. A Whisper check is only as good as what it compares.
 
+## 2026-12-26 — the Arabic TTS mispronounced ders 4 and 5, and Whisper passed it
+
+**Symptom.** The owner, after two rounds of fixes: "both vids have many pronunciation errors".
+**Tried.** Syllables glued into words (wrong), then whole-word takes, each time "verified" with Whisper.
+**Root cause.** Two. ElevenLabs cannot be trusted with short Arabic vowels, and ders 5's lone syllables
+were not spoken at all: they were cut from long ones, stretched and faded. And Whisper writes the
+*nearest word*, so it hides exactly these mistakes. A phoneme recogniser next to Diyanet's recording
+showed them at once: مَثَلَ "masala", جَعَلَ "jaal", حِ "ha", لُ "la", شُ "sha", ثَ "ta".
+(The 2026-09-12 entry had already said Arabic TTS cannot say the letters.)
+**Fix.** The paper ders 4 and 5 play Diyanet's human recordings, unfiltered:
+`python -m elifba.render yazilis|harekeli --style paper` (no `--voice`). `elifba/word_onsets.py`
+times the syllables so the brush still points along.
+**Rule.** Never call Arabic sound right on Whisper's word: run `python -m elifba.word_onsets --hear`
+and compare each sound with the human recording. The recogniser errs too (emphatics, ع), so read it as
+a comparison, not a verdict. Letters with harakat come from a human voice.
+**Still affected:** the paper ders 3 (both parts, online) uses the same made-up syllables.
+**Guards.** `test_paper_ders_4_and_5_are_said_by_diyanet_and_the_brush_follows`.
+
 ## 2026-12-24 — "new" Gecko episodes that were already on the channel
 
 **Symptom.** `scripts/gecko_overlap.py` called most of a compilation new, yet the

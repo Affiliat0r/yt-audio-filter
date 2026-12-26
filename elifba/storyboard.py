@@ -110,6 +110,17 @@ WORD_GAP = 0.9      # after each spelled word (they are long already: 3.5-5 s)
 #: whose voice says the paper lessons' letters and words: "diyanet" (the recordings) or
 #: "tts" (Arabic text-to-speech, tts_arabic.py; owner, 2026-12-19). render.py sets it.
 ARABIC_VOICE = "diyanet"
+#: the style being timed; episode() sets it. Ders 5's words are built differently on paper
+STYLE = "garden"
+
+#: when each syllable starts in Diyanet's word recordings (elifba/word_onsets.py)
+ONSETS_FILE = ROOT / "data" / "word_onsets.json"
+WORD_ONSETS: Dict[str, list] = json.loads(ONSETS_FILE.read_text(encoding="utf-8")) if ONSETS_FILE.exists() else {}
+
+
+def human_onsets(word: str) -> list:
+    """The brush is under the first letter as the word begins, then follows the voice."""
+    return [0.0] + WORD_ONSETS[word][1:]
 
 
 def name_sound(letter: str) -> Path:
@@ -409,6 +420,13 @@ def harekeli_items() -> List[Dict]:
                 row["pause"] = 1.8         # the rows give the words the seconds they need
             kept.append({"text": w["text"], "letter": w["letter"], "sound": sound, "said": said, "mark": w["mark"]})
         words = kept
+    elif STYLE == "paper":
+        # Diyanet's own recordings (owner, 2026-12-26: "many pronunciation errors" in the TTS).
+        # They are slow and clear, 2 s a word, so two words fit; together they hold all three harakat
+        for row in items:
+            row["pause"] = HUMAN_ROW_PAUSE
+        words = [{"text": w["text"], "letter": w["letter"], "sound": w["sound"], "said": human_onsets(w["text"]),
+                  "mark": w["mark"]} for w in words if w["text"] in HUMAN_WORDS_5]
     words[0]["chapter"] = "Kelimeler"
     return items + words
 
@@ -416,6 +434,9 @@ def harekeli_items() -> List[Dict]:
 #: ders 5's words in the paper style: ten rows leave time for three; between them they hold
 #: all three harakat (their stroke order is in engine.js, STROKES)
 PAPER_WORDS_5 = ["اَمِنَ", "سُبُلَ", "وَطُبِعَ"]
+
+
+HUMAN_WORDS_5, HUMAN_ROW_PAUSE = PAPER_WORDS_5[:2], 1.2
 
 
 #: Words voice B does not say clearly (Whisper, 2026-12-19: نَبَذَ heard as "لذيذة", تَرَكَ as
@@ -441,6 +462,10 @@ def yazilis_items() -> List[Dict]:
             if sound is None:              # only the words that fit the lesson were voiced
                 break
             said = word_onsets(w["text"])  # syllable by syllable: the brush points at each
+        elif w["text"] in WORD_ONSETS:
+            said = human_onsets(w["text"])
+        else:                              # only the words whose strokes and timing are known
+            break
         items.append({"text": w["text"], "letter": w["letter"], "sound": sound,
                       "mark": HARAKAT_COLORS["fetha"], **({"said": said} if said else {})})
     return items
@@ -708,6 +733,8 @@ def paper_letter_length(item: Dict) -> float:
 
 
 def episode(lesson: str = "harfler", style: str = "garden", fit: bool = True) -> Dict:
+    global STYLE
+    STYLE = style
     number, make, subtitle, marked = LESSONS[lesson]
     paper = style == "paper"
     items = make()
