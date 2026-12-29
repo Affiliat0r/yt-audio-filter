@@ -109,7 +109,7 @@
   function camera(tt) {
     let i = keys.length - 1; while (i > 0 && tt < keys[i].t0) i--;
     const at = (j, u) => { const k = keys[j]; if (j <= 0) return { x: k.x, y: k.y, z: k.z * (1 + 0.004 * u) }; const f = minJerk((u - k.t0) / (k.t1 - k.t0)); const a = at(j - 1, k.t0);
-      return { x: lerp(a.x, k.x, f), y: lerp(a.y, k.y, f), z: lerp(a.z, k.z, f) * (1 + 0.0035 * Math.max(0, u - k.t1)) }; };   // never quite still
+      return { x: lerp(a.x, k.x, f), y: lerp(a.y, k.y, f), z: lerp(a.z, k.z, f) * (1 + 0.021 * (1 - Math.exp(-Math.max(0, u - k.t1) / 6))) }; };   // never quite still, and never so close that the book is cut off
     return at(i, tt);
   }
   const brushAt = window.Hand.brush({ camera, cells: pages });

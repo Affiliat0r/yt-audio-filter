@@ -529,7 +529,7 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | `isNA6iuXNKA` |
 | 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | removed 2026-12-29 (mispronounced) |
 | 4, 5 paper, human voice | `yazilis`, `harekeli --style paper` (no `--voice`) | ten words; ten rows and اَمِنَ سُبُلَ. The TTS mispronounced them | 4:41, 4:51 |`wEdPxFzNzkI`, `hZu_dzT1Ih4` |
-| 3 paper, human voice | `harekeler_p1/_p2/_p3 --style paper` (no `--voice`) | ders 3 again with Diyanet's recordings, which are longer: three parts | 3:58, 3:40, 3:36 | waiting for the owner's OK |
+| 3 paper, human voice | `harekeler_p1/_p2/_p3 --style paper` (no `--voice`) | ders 3 again with Diyanet's recordings, which are longer: three parts | 3:58, 3:40, 3:36 | `ZLQhsQc3Pj0`; parts 2 and 3 approved 2026-12-29, waiting for YouTube's daily limit |
 | 5 paper, TTS | `harekeli --style paper --voice b` | the ten rows, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | removed 2026-12-26 (words wrong) |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |

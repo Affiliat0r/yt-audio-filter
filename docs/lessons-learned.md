@@ -705,6 +705,10 @@ Learned while building the first four pages (house, apple, cat, mosque):
   font missing from the page's `@font-face` list falls back to Times without an error.
 - **"Waiting for the voice" reads as "missing" to the owner** (2026-12-29: "Im missing thw word vids?").
   Finish the film with a stand-in voice and show it; only the sound is swapped later.
+- **The free Arabic voice "corrects" the grammar:** it read عِشْرون as *ishrin*. A closing sukun
+  (عِشْرُونْ) makes it say *ishrun*. Whisper writes a digit either way: only the phoneme check shows it.
+- **A slow zoom needs a ceiling:** 0.35 % a second was invisible for a page and cut the book's edges off
+  after fifty seconds of leafing back. Look at the last frame of every long hold.
 - **Tests per word pay at once:** opening all four languages found the missing q of "mosque" and
   that the Arabic book would run past six minutes.
 
