@@ -7,6 +7,8 @@ looks at the pictures:
     python scripts/gecko_overlap.py --published output/a.mp4 output/b.mp4 \
         --candidate cache/video_X.mp4 cache/video_Y.mp4
 
+Published renders that were deleted live on as state/fingerprints/*.npz: always add those.
+
 Each candidate is split into episodes on its black-frame separators. An episode is
 a repeat when keyframes of a published file match its frames at ONE constant time
 offset, whatever surrounds them. The published side is never split: our own cuts
@@ -96,6 +98,28 @@ def sample(path: Path, keyframes: bool) -> Frames:
     return Frames(times, bits, blank)
 
 
+#: fingerprints of renders that were published and then deleted to free the disk (2026-12-29);
+#: pass these .npz files to --published like videos
+LIBRARY = Path("state/fingerprints")
+
+
+def published_frames(path: Path) -> Frames:
+    if path.suffix == ".npz":
+        d = np.load(path)
+        return Frames(d["times"], d["bits"], d["blank"])
+    return sample(path, True)
+
+
+def save_fingerprint(path: Path) -> Path:
+    f = sample(path, True)
+    if not len(f.times):
+        raise ValueError(f"no keyframes read from {path}")
+    LIBRARY.mkdir(parents=True, exist_ok=True)
+    out = LIBRARY / f"{path.stem}.npz"
+    np.savez_compressed(out, times=f.times, bits=f.bits, blank=f.blank)
+    return out
+
+
 def episodes(path: Path) -> List[Tuple[int, float, float]]:
     """(number, start, end) of every episode, split on black separators; cached."""
     cache = FP_DIR / f"{path.stem}_{path.stat().st_size}_eps.json"
@@ -160,7 +184,7 @@ def main() -> None:
     args = parser.parse_args()
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        pub_jobs = [pool.submit(sample, p, True) for p in args.published]
+        pub_jobs = [pool.submit(published_frames, p) for p in args.published]
         cand_jobs = [pool.submit(sample, p, False) for p in args.candidate]
         eps_jobs = [pool.submit(episodes, p) for p in args.candidate]
         published = [(p.stem, job.result()) for p, job in zip(args.published, pub_jobs)]

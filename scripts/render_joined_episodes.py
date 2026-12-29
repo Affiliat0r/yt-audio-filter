@@ -24,6 +24,18 @@ sys.path.insert(0, str(ROOT / "src"))
 SRC = ROOT / "cache" / "joined"
 
 JOBS = {
+    # whole videos ("whole": no cutting or re-timing), made here because YouTube bot-blocked the
+    # normal chain while the files were already on disk
+    "niloya_tutulma": {
+        "title": "🆕YENİ BÖLÜM🆕 / 😎🌞 Güneş Tutulması 🌔🌛/ Niloya 2026", "channel": "Niloya", "whole": True,
+        "tags": ["Niloya", "Niloya 2026", "güneş tutulması", "çizgi film", "müziksiz çizgi film"],
+        "thumb_source": "E3gKU1opy70", "episodes": [("E3gKU1opy70", 0, 435)],
+    },
+    "paw_tr_dec29": {
+        "title": "Paw Patrol Yavruları Oyun Oynuyor! (Tam Bölüm) | Paw Patrol Türkiye", "channel": "PAW Patrol Turkish", "whole": True,
+        "tags": ["Paw Patrol", "Paw Patrol Türkçe", "çizgi film", "müziksiz çizgi film"],
+        "thumb_source": "GFSZvAfFPjY", "episodes": [("GFSZvAfFPjY", 0, 656)],
+    },
     # four of the five episodes of _-7-v5KIV18 no upload has (scripts/gecko_overlap.py, 2026-12-29); its
     # fifth, a birthday party (14:28-17:31), is left out
     "gecko_en_dec29": {
@@ -82,7 +94,10 @@ def render(name: str) -> None:
     from yt_audio_filter import pipeline
 
     joined = SRC / f"{name}.mp4"
-    join(JOBS[name], joined)
+    if JOBS[name].get("whole"):
+        joined = SRC / f"video_{JOBS[name]['episodes'][0][0]}.mp4"
+    else:
+        join(JOBS[name], joined)
     print("RENDERED", pipeline.process_video(input_path=joined, output_path=ROOT / "output" / f"{name}_joined.mp4"))
 
 

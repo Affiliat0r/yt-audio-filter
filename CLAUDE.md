@@ -32,6 +32,11 @@ When downloads break, the order is: **update yt-dlp** (`pip install -U yt-dlp
 yt-dlp-ejs`), then read its verbose log, then ask about cookies. Don't wait out
 an error you haven't explained. See the 2026-11-21 entry.
 
+**Published renders and their caches are deleted from disk** (owner, 2026-12-29: "every video
+unnecessary needs to go out"). Before deleting one, keep its fingerprint
+(`gecko_overlap.save_fingerprint`), and check every new pick against
+`--published state/fingerprints/*.npz` plus whatever is still in `output/`.
+
 When a premise changes (e.g. "sources are 360p"), grep the code, the
 `.claude/commands/` workflows and this file for it, and update every copy.
 
