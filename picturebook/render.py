@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT.parent / "output" / "picturebook"
 VOICE = ROOT.parent / "elifba" / "audio" / "picturebook"
 LANGS = ("nl", "en", "tr", "ar")
+TITLES = {"nl": ["Mijn", "eerste", "woorden"], "en": ["My", "First", "Words"], "tr": ["İlk", "Kelimelerim"], "ar": ["كلماتي", "الأولى"]}
 #: picture, Dutch, English, Turkish, Arabic (owner's OK on the twenty words: 2026-12-25)
 WORDS = [
     ("house", "huis", "house", "ev", "بَيْت"),
@@ -64,7 +65,7 @@ def open_page(lang: str, only: list | None = None):
     from playwright.sync_api import sync_playwright
     rows = [w for w in WORDS if not only or w[0] in only]
     pages = [{"pic": w[0], "word": w[1 + LANGS.index(lang)], "dur": seconds(lang, w[0])} for w in rows]
-    cfg = {"lang": lang, "pages": pages}
+    cfg = {"lang": lang, "pages": pages, "title": TITLES[lang]}
     if lang == "ar":
         cfg["arabic"] = json.loads((ROOT / "data" / "arabic.json").read_text(encoding="utf-8"))
     pw = sync_playwright().start()
@@ -75,7 +76,7 @@ def open_page(lang: str, only: list | None = None):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script(f"window.__CFG = {json.dumps(cfg, ensure_ascii=False)};")
     page.goto((ROOT / "engine" / "index.html").as_uri())
-    page.evaluate("document.fonts.load('700 400px Scheherazade', 'بَيْت')")
+    page.evaluate("Promise.all([document.fonts.load('700 400px Scheherazade', 'بَيْت'), document.fonts.load('900 150px Nunito', 'Mİ')])")
     if not page.evaluate("!!window.seek"):
         raise SystemExit("the engine did not start: " + " | ".join(errors[:4]))
     return pw, browser, page, errors, pages
@@ -98,7 +99,7 @@ def main() -> None:
         print(f"{args.lang}: {info['duration']:.1f} s")
         if args.timeline:
             for p in info["pages"]:
-                print(f"  {p['pic']:<8} open {p['open']:6.2f}  said {p['said']:6.2f}  written {p['written']:6.2f}  end {p['end']:6.2f}")
+                print(f"  {p['pic']:<8} open {p['open']:6.2f}  said {p['said']:6.2f}  written {p['written']:6.2f}  end {p['end']:6.2f}  again {p['again']:6.2f}")
         elif args.stills:
             d = Path(args.out) if args.out else OUT / "stills"
             d.mkdir(parents=True, exist_ok=True)

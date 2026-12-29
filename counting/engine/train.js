@@ -131,7 +131,7 @@
   }
   function buildTitle() {
     const tw = 2300, th = 420, s = 0.7, tile = new P.Tile(tw * s, th * s), g = document.createElement("canvas").getContext("2d"), text = CFG.title, cols = ["tulip", "leaf", "tree", "drop", "plum", "apple", "boat"];
-    const font = RTL ? `700 ${290 * s}px Scheherazade` : `900 ${230 * s}px Nunito`; g.font = font; g.direction = RTL ? "rtl" : "ltr"; const y = (RTL ? 250 : 285) * s;
+    const font = RTL ? `700 ${250 * s}px Scheherazade` : `900 ${230 * s}px Nunito`; g.font = font; g.direction = RTL ? "rtl" : "ltr"; const y = (RTL ? 290 : 285) * s;
     const bits = RTL ? text.split(" ") : [...text], gap = RTL ? 60 * s : 0, w = bits.map((b) => g.measureText(b).width), total = w.reduce((a, b) => a + b, 0) + gap * (bits.length - 1); let x = RTL ? (tw * s + total) / 2 : (tw * s - total) / 2, k = 0;
     bits.forEach((b, i) => { const at = x; x += RTL ? -(w[i] + gap) : w[i]; if (b === " ") return; const l = RTL ? at - w[i] : at;
       P.paint(tile, { shape: (q) => { q.font = font; q.direction = g.direction; q.textAlign = RTL ? "right" : "left"; q.fillText(b, at, y); }, box: [l - 6, 2, l + w[i] + 6, th * s - 2], pig: A.INK[cols[k++ % 7]], dens: 1.05, seed: 700 + i, bloom: 0, loose: 0.8, volume: 0.5 }); });

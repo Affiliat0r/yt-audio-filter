@@ -1,4 +1,4 @@
-"""The words of the picture book in a free voice, with voice B's child shift (a stand-in).
+"""The words of the picture book in a free voice (a stand-in), as it is: the owner disliked the child shift.
 
 Voice B (ElevenLabs) has no credits until 2027-01-12; the owner chose to build with a free
 voice and put voice B in before anything goes online (2026-12-25). All words of a language are
@@ -22,5 +22,5 @@ if __name__ == "__main__":
     for lang in sys.argv[1:] or LANGS:
         words = [w[1 + LANGS.index(lang)] for w in WORDS]
         key = hashlib.sha1("|".join(words).encode()).hexdigest()[:8]             # other words, another take
-        build(VOICES[lang], VOICE / lang, words, [w[0] for w in WORDS], VOICE / "takes" / f"{lang}_{VOICES[lang]}_{key}", "، " if lang == "ar" else ", ")
+        build(VOICES[lang], VOICE / lang, words, [w[0] for w in WORDS], VOICE / "takes" / f"{lang}_{VOICES[lang]}_{key}", "، " if lang == "ar" else ", ", child=False)
         print(lang, "done:", " ".join(words))

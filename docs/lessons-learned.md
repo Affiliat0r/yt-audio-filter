@@ -700,6 +700,11 @@ Learned while building the first four pages (house, apple, cat, mosque):
 - **Writing an Arabic word:** waypoints over the Scheherazade word itself (``picturebook/arabic.py``,
   checked on a numbered drawing), so the joined shapes are the font's and only the order is ours.
   The paint must not run ahead (``tight``), or the dots colour before the brush gets there.
+- **Look at every title as rendered, in every language** (2026-12-29): the Arabic train's title had lost
+  the hamza of الأرقام because its tile was too low, two vowelled Arabic lines ran into each other, and a
+  font missing from the page's `@font-face` list falls back to Times without an error.
+- **"Waiting for the voice" reads as "missing" to the owner** (2026-12-29: "Im missing thw word vids?").
+  Finish the film with a stand-in voice and show it; only the sound is swapped later.
 - **Tests per word pay at once:** opening all four languages found the missing q of "mosque" and
   that the Arabic book would run past six minutes.
 

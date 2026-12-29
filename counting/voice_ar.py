@@ -64,8 +64,8 @@ def take(voice: str, words: list = WORDS, base: Path | None = None, comma: str =
     return base.with_suffix(".mp3"), spans
 
 
-def build(voice: str, folder: Path, words: list = WORDS, names: list | None = None, base: Path | None = None, comma: str = "، ") -> None:
-    """One file per word, ``names`` (1, 2, 3 ... when left out), with voice B's child shift."""
+def build(voice: str, folder: Path, words: list = WORDS, names: list | None = None, base: Path | None = None, comma: str = "، ", child: bool = True) -> None:
+    """One file per word, ``names`` (1, 2, 3 ... when left out), with voice B's child shift unless ``child`` is off."""
     import numpy as np
     import soundfile as sf
     from elifba.dub import VARIANTS, childify
@@ -86,6 +86,9 @@ def build(voice: str, folder: Path, words: list = WORDS, names: list | None = No
         seg = x[int(cuts[n - 1] * fs):int(cuts[n] * fs)]
         loud = np.nonzero(np.abs(seg) > np.abs(seg).max() * 10 ** (-42 / 20))[0]
         seg = seg[max(0, loud[0] - int(0.02 * fs)):loud[-1] + int(0.06 * fs)]
+        if not child:
+            sf.write(folder / f"{name}.wav", seg, fs)
+            continue
         clean = folder / f"{name}.clean.wav"
         sf.write(clean, seg, fs)
         childify(clean, folder / f"{name}.wav", *VARIANTS[0])
@@ -94,8 +97,9 @@ def build(voice: str, folder: Path, words: list = WORDS, names: list | None = No
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    for v in sys.argv[1:] or [VOICE]:
-        dst = OUT / ("ar" if v == VOICE else f"ar_{v}")
-        build(v, dst)
+    plain = "--plain" in sys.argv
+    for v in [a for a in sys.argv[1:] if a != "--plain"] or [VOICE]:
+        dst = OUT / (("ar" if v == VOICE else f"ar_{v}") + ("_plain" if plain else ""))
+        build(v, dst, child=not plain)
         import soundfile as sf
         print(v, "->", dst, [round(sf.info(str(dst / f"{n}.wav")).duration, 2) for n in range(1, 21)])

@@ -58,14 +58,14 @@
   // ------------------------------------------------------------------ the timeline
   const TURN = 1.5, pages = [], audio = [], keys = [{ t0: -1, t1: -1, x: 0, y: 6, z: 0.87 }];
   const look = (t0, t1, x, y, z) => keys.push({ t0, t1, x, y, z });
-  let t = CFG.intro == null ? 0.9 : CFG.intro;
+  let t = CFG.intro == null ? 2.6 : CFG.intro;                             // the title page, read out by nobody: a parent reads it
   CFG.pages.forEach(({ pic, word, dur }, n) => {
     const p = { n, pic, text: word, ev: [], ink: PICS[pic].word, parts: pictureParts(pic), X: 0, Y: 0 };
     p.word = (RTL ? arabic : latin)(word, p.ink[0]);
-    p.turn = n ? t : -9; if (n) t += TURN;                                 // the leaf that brings this page
+    p.turn = t; t += TURN;                                                 // the leaf that brings this page
     p.open = t;
-    look(t - (n ? 0.75 : 0.35), t + 0.55, -S * 300, 0, 1.15);
-    let at = t - (n ? 0.12 : 0), pose = "off";
+    look(t - 0.75, t + 0.55, -S * 300, 0, 1.15);
+    let at = t - 0.12, pose = "off";
     const go = (to, d, col) => { p.ev.push({ type: "travel", from: pose, to, t0: at, t1: at + d, col }); at += d; pose = to; };
     const pt = (st, i) => { const q = st.pts[i < 0 ? st.pts.length + i : i]; return { x: st.X + q[0], y: st.Y + q[1] }; };
     const paint = (strokes) => strokes.forEach((st) => {
@@ -89,8 +89,22 @@
     look(t - 0.2, t + 0.7, 0, 6, 0.87);
     pages.push(p);
   });
-  const END = t + 0.9;
-  window.__film = { duration: +END.toFixed(3), audio, pages: pages.map((p) => ({ n: p.n, pic: p.pic, turn: p.turn, open: p.open, said: p.said, written: p.written, end: p.end })) };
+  // at the end the book is leafed back to its title, and every word is heard once more
+  const BACK = 0.85, backs = [];
+  t += 1.2;
+  for (let n = pages.length - 1; n >= 0; n--) {
+    const p = pages[n]; p.again = t; audio.push({ t: +t.toFixed(3), n, what: "again" });
+    t += CFG.pages[n].dur + 0.7; backs.push({ n, t0: t }); t += BACK - (n ? 0.1 : 0);
+  }
+  const END = t + 2.4;
+  /** Which spread lies open: ``n`` (-1 = the title), and how far the leaf that brings it is over. */
+  function spread(tt) {
+    let i = backs.length - 1; while (i >= 0 && tt < backs[i].t0) i--;
+    if (i >= 0) { const k = 1 - (tt - backs[i].t0) / BACK; return k > 0 ? { n: backs[i].n, k: Math.min(k, 1) } : { n: backs[i].n - 1, k: 1 }; }
+    let n = -1; while (n < pages.length - 1 && tt >= pages[n + 1].turn) n++;
+    return { n, k: n < 0 ? 1 : clamp((tt - pages[n].turn) / TURN) };
+  }
+  window.__film = { duration: +END.toFixed(3), audio, pages: pages.map((p) => ({ n: p.n, pic: p.pic, turn: p.turn, open: p.open, said: p.said, written: p.written, end: p.end, again: p.again })) };
 
   function camera(tt) {
     let i = keys.length - 1; while (i > 0 && tt < keys[i].t0) i--;
@@ -123,6 +137,18 @@
       samples: shift(samplesOf(w.strokes, 1)), pig: ink, dens: 1.08, seed, volume: 0.2, streak: 0.4, bloom: 0, mixDir: [0.3, 0.8] });
     else w.strokes.forEach((st, i) => { const s = shift(samplesOf([st], 1)); P.paint(tile, { samples: s, box: boxOf(s), pig: ink, dens: 1.06, seed: seed + i, volume: 0.2, streak: 0.45, bloom: 0, mixDir: [0.2, 0.9], over: true }); });
     return { base: tile.finish(), glaze: null, wash: washOf([], p.n + 50) };
+  }
+  /** The title spread, painted long ago: a butterfly, and the title in two or three lines. */
+  function buildTitle(kind) {
+    if (kind === "p") {
+      const parts = pictureParts("butterfly"); parts.forEach((q) => q.strokes.forEach((st) => { st.t0 = -90; st.t1 = -89; }));
+      return buildPicture({ n: -1, pic: "butterfly", parts });
+    }
+    const tile = new P.Tile(SP, PH), px = RTL ? 235 : 148, step = RTL ? 330 : 178, y0 = OY - ((CFG.title.length - 1) * step) / 2 + (RTL ? 40 : 50);
+    const cols = [PICS.house.word[0], PICS.apple.word[0], PICS.fish.word[0]];
+    CFG.title.forEach((line, i) => P.paint(tile, { shape: (g) => { g.save(); g.font = RTL ? `700 ${px}px Scheherazade` : `900 ${px}px Nunito`; g.direction = RTL ? "rtl" : "ltr"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(line, OX, y0 + i * step); g.restore(); },
+      tight: true, loose: 0.4, box: [30, y0 + (i - 1.0) * step, SP - 30, y0 + (i + 0.55) * step], pig: [cols[i % 3], cols[i % 3]], dens: 1.05, seed: 40 + i, volume: 0.2, streak: 0.3, bloom: 0 }));
+    return { base: tile.finish(), glaze: null, wash: washOf([], 49) };
   }
   /** The pale colour behind a picture, laid on wet long before: soft, uneven, darker where it stopped. */
   function washOf(blobs, seed) {
@@ -231,15 +257,15 @@
     return { a: f(b.base), b: f(b.glaze), wash: tex(b.wash.d, b.wash.w, b.wash.h, ...RGBA, true) }; };
   const skins = new Map();
   function skin(n, kind) {                                                 // a page's textures, painted when it is first seen
-    if (n < 0 || n >= pages.length) return null;
-    const key = `${n}${kind}`; if (!skins.has(key)) skins.set(key, upload(kind === "p" ? buildPicture(pages[n]) : buildWord(pages[n])));
+    if (n < -1 || n >= pages.length) return null;
+    const key = `${n}${kind}`; if (!skins.has(key)) skins.set(key, upload(n < 0 ? buildTitle(kind) : kind === "p" ? buildPicture(pages[n]) : buildWord(pages[n])));
     return skins.get(key);
   }
   function dress(mat, n, kind, tt) {
     const s = skin(n, kind), u = mat.uniforms, p = pages[n];
     [u.tK.value, u.tB.value, u.tT.value] = s ? s.a : [blank4, blank4, blank1]; [u.tK2.value, u.tB2.value, u.tT2.value] = s ? s.b : [blank4, blank4, blank1]; u.tWash.value = s ? s.wash : blank4;
     u.uSeed.value = n * 2 + (kind === "p" ? 0 : 1); u.uT.value = tt; u.uSpine.value = (kind === "p") === (S > 0) ? 1 : 0;
-    const k = p && kind === "p" ? tt - p.said + 0.05 : -1; u.uGlow.value = k < 0 ? 0 : smooth(0, 0.16, k) * (1 - smooth(0.9, 1.5, k));
+    const k = p && kind === "p" ? tt - (tt < p.again - 0.1 ? p.said : p.again) + 0.05 : -1; u.uGlow.value = k < 0 ? 0 : smooth(0, 0.16, k) * (1 - smooth(0.9, 1.5, k));
   }
   const NS = 72;
   function strip() { const g = new T.BufferGeometry(), n = (NS + 1) * 2, idx = []; g.setAttribute("position", new T.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("aL", new T.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute("aLit", new T.BufferAttribute(new Float32Array(n), 1));
@@ -289,8 +315,7 @@
   function once(tt) {
     const c = camera(tt); timeU.value = tt;
     cam.position.set(c.x, -c.y, HC / c.z); cam.up.set(0, 1, 0); cam.lookAt(c.x, -c.y, 0); cam.near = Math.max(60, HC / c.z - 2400); cam.far = HC / c.z + 400; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    let n = 0; while (n < pages.length - 1 && tt >= pages[n + 1].turn) n++;                                       // the page being painted, or on its way
-    const k = pages[n].turn < 0 ? 1 : clamp((tt - pages[n].turn) / TURN), turning = k < 1, e = minJerk(k) * 0.75 + 0.25 * smooth(0, 1, k);
+    const { n, k } = spread(tt), turning = k < 1, e = minJerk(k) * 0.75 + 0.25 * smooth(0, 1, k);
     dress(sheets.p.material, turning ? n - 1 : n, "p", tt); dress(sheets.w.material, n, "w", tt);
     front.visible = back.visible = turning; leafU.value.w = 0;
     if (turning) {
@@ -306,7 +331,7 @@
   function motion(tt, s) {
     const a = camera(tt - s / 2), b = camera(tt + s / 2); let m = Math.hypot((b.x - a.x) * b.z, (b.y - a.y) * b.z) + Math.abs(b.z / a.z - 1) * 900;
     const p = brushAt(tt - s / 2), q = brushAt(tt + s / 2); if (p && q) m = Math.max(m, Math.hypot((q.tip.x - p.tip.x) - (b.x - a.x), (q.tip.y - p.tip.y) - (b.y - a.y)));
-    if (pages.some((g) => g.turn > 0 && tt > g.turn && tt < g.turn + TURN)) m = Math.max(m, 24);
+    if (spread(tt).k < 1) m = Math.max(m, 24);
     return m;
   }
   window.seek = (tt) => {

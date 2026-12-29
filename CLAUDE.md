@@ -648,7 +648,7 @@ storyboard marks one per row of seven letters, and a test holds it to that.
 nl [--count 5]` -> `output/numbers/train_nl*.mp4`. One wagon per number, every number said once in the
 whole film, a count never restarts, plain ElevenLabs voice. What follows describes the withdrawn films.
 The trains are online since 2026-12-29: nl `aDuwU8-erw8`, en `gtKs3cLHW60`, tr `LGJG-b0qJBg` (`scripts/upload_dec29.py`).
-Arabic waits for a good voice.
+Arabic is rendered with a free stand-in voice (`python -m counting.voice_ar --plain`) and waits for the owner.
 
 1 to 20 in Dutch, English, Turkish and Arabic, "from scratch, brush based, premium" (owner, 2026-12-25).
 **One big watercolour that grows:** a sheet with a pencil sketch of twenty places (sky, orchard,
@@ -684,12 +684,12 @@ broke numpy for everything run from the repo root.
 First words for toddlers in Dutch, English, Turkish and Arabic (owner's brief of 2026-12-25, in
 `docs/lessons-learned.md` Part II, "Picture book"): a picture book on a table, one film per language.
 On one page the brush paints the thing, the word is said once, on the other page the brush writes
-it, the page turns. Twenty words, up to six minutes, animals without faces, no people, no music.
+it, the page turns. It opens on a title spread and ends by leafing back, each word once more. Twenty words, up to six minutes, animals without faces, no people, no music.
 
 ```bash
 python -m picturebook.render nl --timeline | --stills 5,12 | --range 0,30 | --only house,cat
 python -m picturebook.arabic --check     # stroke order of the Arabic words -> data/arabic.json
-python -m picturebook.voice              # the free stand-in voice (voice B after 2027-01-12)
+python -m picturebook.voice              # the free stand-in voice, unfiltered (ElevenLabs after 2027-01-12)
 ```
 
 | File | Role |

@@ -27,8 +27,10 @@ __all__ = ["FPS", "TITLES", "clip", "open_page"]
 
 
 def clip(lang: str, n: int) -> Path:
-    """The recording as ElevenLabs made it. Arabic has none yet (no credits before 2027-01-12)."""
-    return next((f for f in (VOICE / lang / f"{n}.wav", VOICE / lang / f"{n}.mp3") if f.exists()), VOICE / lang / f"{n}.wav")
+    """The recording as ElevenLabs made it. Arabic has none before 2027-01-12: a free voice, unfiltered, stands in
+    (``python -m counting.voice_ar --plain``)."""
+    stand_in = VOICE.parent / "numbers_edge" / f"{lang}_plain" / f"{n}.wav"
+    return next((f for f in (VOICE / lang / f"{n}.wav", VOICE / lang / f"{n}.mp3", stand_in) if f.exists()), VOICE / lang / f"{n}.wav")
 
 
 def open_page(lang: str, count: int = 20):
