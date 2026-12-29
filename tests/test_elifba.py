@@ -396,6 +396,17 @@ def test_paper_ders_4_and_5_are_said_by_diyanet_and_the_brush_follows(lesson):
         assert len(said) == 2 and w["said"][-1] < said[0]["dur"] - 0.2
 
 
+@NEEDS_AUDIO
+def test_paper_ders_3_in_three_parts_has_every_letter_in_the_human_voice():
+    sounds = []
+    for lesson in ("harekeler_p1", "harekeler_p2", "harekeler_p3"):
+        ep = episode(lesson, style="paper")
+        assert ep["duration"] <= MAX_SECONDS
+        assert all(a["path"].startswith(("audio/elifba/", "audio/quran/")) for a in ep["audio"])
+        sounds += [a["path"] for a in ep["audio"] if a["kind"] == "voice"]
+    assert len(sounds) == 28 * 6 and len(set(sounds)) == 28 * 3
+
+
 def test_every_numeral_is_written_from_its_top():
     """Traced by geometry, 9 was written from its tail upwards and 3's lower half appeared
     without the brush."""

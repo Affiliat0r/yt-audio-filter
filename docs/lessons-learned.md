@@ -1031,7 +1031,8 @@ times the syllables so the brush still points along.
 **Rule.** Never call Arabic sound right on Whisper's word: run `python -m elifba.word_onsets --hear`
 and compare each sound with the human recording. The recogniser errs too (emphatics, ع), so read it as
 a comparison, not a verdict. Letters with harakat come from a human voice.
-**Still affected:** the paper ders 3 (both parts, online) uses the same made-up syllables.
+**Also affected:** the paper ders 3 used the same made-up syllables; both parts were deleted on 2026-12-29
+and made again in three parts with the human recordings (`harekeler_p1/_p2/_p3`).
 **Guards.** `test_paper_ders_4_and_5_are_said_by_diyanet_and_the_brush_follows`.
 
 ## 2026-12-24 — "new" Gecko episodes that were already on the channel

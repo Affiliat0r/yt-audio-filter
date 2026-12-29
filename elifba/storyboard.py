@@ -537,6 +537,10 @@ LESSONS = {
     # ders 3 of the book in the paper style (owner, 2026-12-24: every ders with the brush)
     "harekeler_1": ("3", lambda: harekeler_items()[:14], "Harekeler 1", True),
     "harekeler_2": ("3", lambda: harekeler_items()[14:], "Harekeler 2", True),
+    # the paper ders 3 with Diyanet's own recordings: they are longer, so three parts, not two
+    "harekeler_p1": ("3", lambda: harekeler_items()[:10], "Harekeler 1", True),
+    "harekeler_p2": ("3", lambda: harekeler_items()[10:19], "Harekeler 2", True),
+    "harekeler_p3": ("3", lambda: harekeler_items()[19:], "Harekeler 3", True),
     **{k: ("", (lambda lang=v["language"]: number_items(lang)), v["subtitle"], False) for k, v in NUMBER_LESSONS.items()},
 }
 

@@ -527,8 +527,9 @@ python -m elifba.render harekeler --thumbnail    # -> output/elifba/elifba_harek
 | 3b paper | `karisik_hareke --style paper --voice b` | 16 letters (5 fetha, 6 kesra, 5 damme) painted by the 3D brush, then said, 3 s, said again; voice B | 4:58 | `N7cRWyYhb6w` |
 | 1, 1b, 4 paper | `harfler_1/_2`, `karisik_1/_2`, `yazilis` (`--style paper --voice b`) | the same lessons with the 3D brush, in parts under five minutes; `yazilis` is ders 4's words written, then said syllable by syllable while the brush points | 3:08–4:58 | `Sa3QzY6vfOQ`, `Swjf7ES4ZT4`; `fRhndGcQBBo`, `aJuThPGSSy8`; ders 4 removed 2026-12-26 |
 | 2 paper | `kelime --style paper --voice b` | the letter painted, then painted into its three words (the rest stands in ink); the brush points at each letter as it is named | 11:38 | `isNA6iuXNKA` |
-| 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | `MfHDSrreAJw`, `k3KRnhWrkCY` |
-| 4, 5 paper, human voice | `yazilis`, `harekeli --style paper` (no `--voice`) | ten words; ten rows and اَمِنَ سُبُلَ. The TTS mispronounced them | 4:41, 4:51 | – |
+| 3 paper | `harekeler_1/_2 --style paper --voice b` | three letters in ink; the brush adds fetha, kesra, damme, each said as it is painted, then all three again | 4:40 each | removed 2026-12-29 (mispronounced) |
+| 4, 5 paper, human voice | `yazilis`, `harekeli --style paper` (no `--voice`) | ten words; ten rows and اَمِنَ سُبُلَ. The TTS mispronounced them | 4:41, 4:51 |`wEdPxFzNzkI`, `hZu_dzT1Ih4` |
+| 3 paper, human voice | `harekeler_p1/_p2/_p3 --style paper` (no `--voice`) | ders 3 again with Diyanet's recordings, which are longer: three parts | 3:58, 3:40, 3:36 | waiting for the owner's OK |
 | 5 paper, TTS | `harekeli --style paper --voice b` | the ten rows, then اَمِنَ سُبُلَ وَطُبِعَ | 4:53 | removed 2026-12-26 (words wrong) |
 | 5 | `harekeli` | ten rows of three syllables, each row a fetha, a kesra and a damme; then Diyanet's five short-hareke words with a kesra or damme, built like ders 4 | 3:23 | – |
 | – | `fetha` | fetha only, the web course's order — **not part of the series** | 4:11 | – |
@@ -646,6 +647,8 @@ storyboard marks one per row of seven letters, and a test holds it to that.
 **Withdrawn by the owner on 2026-12-25; its successor is the number train:** `python -m counting.train
 nl [--count 5]` -> `output/numbers/train_nl*.mp4`. One wagon per number, every number said once in the
 whole film, a count never restarts, plain ElevenLabs voice. What follows describes the withdrawn films.
+The trains are online since 2026-12-29: nl `aDuwU8-erw8`, en `gtKs3cLHW60`, tr `LGJG-b0qJBg` (`scripts/upload_dec29.py`).
+Arabic waits for a good voice.
 
 1 to 20 in Dutch, English, Turkish and Arabic, "from scratch, brush based, premium" (owner, 2026-12-25).
 **One big watercolour that grows:** a sheet with a pencil sketch of twenty places (sky, orchard,
