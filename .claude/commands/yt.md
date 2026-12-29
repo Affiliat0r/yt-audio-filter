@@ -43,7 +43,8 @@ prevent it, because Content ID fingerprints the picture. If the request names
 one of these, say so *before* spending the GPU hours. Niloya, Riko, Hop Hop
 Baykuş, Sevimli Dostlar, ABC songs and the Quran renders all pass.
 
-**Paw Patrol** is a studio property too: two of three uploads are blocked (2026-12-25),
+**Paw Patrol** is a studio property too: three of four uploads are blocked (the Turkish official
+channel's `GFSZvAfFPjY` within the hour, 2026-12-29: Canada only). Of the first three,
 one from Nick Jr. and one from the official "PAW Patrol Nederlands" channel, which plays
 only in Canada. Say before rendering that it will probably be blocked, and check
 `regionRestriction` the day after.
