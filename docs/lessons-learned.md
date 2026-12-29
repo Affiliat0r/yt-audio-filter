@@ -1073,6 +1073,15 @@ look only at episodes released since this date.
   **Corrected 2026-12-25:** the official channel is not a safe source either.
   `15vUVfQWoz8` came from it and a day later plays only in Canada: two of three blocked.
 
+## 2026-12-29 — a title is no proof that an episode is new
+
+The id check passed all of these; `scripts/gecko_overlap.py` (it works on any series that
+separates episodes with black, Niloya and Toy Factory included) found them published already:
+"2 yeni bölüm / 2026" (Niloya, both episodes), 7 of 12 episodes in a new English Gecko video, and
+three Toy Factory police videos. **Rule:** run it against every render in `output/` before showing
+a pick. A Niloya called "Eğlenceli videolar" also held a story that is all piano and song: read
+the transcript, and look at the frames, of each new episode too.
+
 ## 2026-12-24 — the channel's duplicate check could not see 58 of 81 uploads
 
 **Symptom.** None: it surfaced by reading the code while adding a joined upload.

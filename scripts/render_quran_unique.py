@@ -38,7 +38,23 @@ CACHE_DIR = Path("cache")
 # story (a thief holding a gun-like tool).
 # Fire trucks: gXN8YJy3byw is already used (Al-Baqarah 1-16); thWKhlRenik and
 # WbpP1E4lOZA star Robocar Poli look-alikes.
+# 8CqFneQqJ3I ("Limit Your Speed") is new to the channel (checked 2026-12-29 against every
+# earlier recitation render). Left out that day: S5Q8-its6Ts, oldNlv3IZfc (their police cars
+# are in xTVfr5zFxCo_hRhWnCylr7s), xtRrF8N4er4 (in An-Nas -> At-Takathur), GBGDPPUQFlI and
+# fZu4gN6GDKA (the zebra-car robbery of At-Tariq).
 RENDERS = {
+    "takwir_abasa": {
+        "audio": CACHE_DIR / "audio_takwir_abasa_haddad.m4a",  # At-Takwir 837.0-1003.0, Abasa 566.5-837.0
+        "metadata": Path("examples/metadata-surah-takwir-abasa-haddad-police.json"),
+        "output": Path("output/takwir_abasa_haddad_police.mp4"),
+        "fps": 24,
+        "thumb_at": 142.5,  # check this frame before publishing
+        "segments": [
+            ("8CqFneQqJ3I", 777.5, 942.0),    # a thief takes a tractor and a boat; police cars catch him
+            ("8CqFneQqJ3I", 95.83, 191.25),   # a policeman and his helicopter stop two street racers
+            ("8CqFneQqJ3I", 191.25, 381.29),  # a policeman stops a bag thief; ride on the golden train
+        ],
+    },
     "mutaffifin_infitar": {
         "audio": CACHE_DIR / "audio_mutaffifin_infitar_haddad.m4a",
         "metadata": Path("examples/metadata-surah-mutaffifin-infitar-haddad-fire.json"),

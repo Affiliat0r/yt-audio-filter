@@ -24,6 +24,20 @@ sys.path.insert(0, str(ROOT / "src"))
 SRC = ROOT / "cache" / "joined"
 
 JOBS = {
+    # four of the five episodes of _-7-v5KIV18 no upload has (scripts/gecko_overlap.py, 2026-12-29); its
+    # fifth, a birthday party (14:28-17:31), is left out
+    "gecko_en_dec29": {
+        "title": "Ice Cream Thief! 🍦🚨 Catch That Truck! | Gecko's Garage | Truck Cartoons For Kids",
+        "channel": "Gecko's Garage",
+        "tags": ["Gecko's Garage", "trucks for kids", "cartoon", "no music", "ice cream truck", "tractor", "fire truck"],
+        "thumb_source": "_-7-v5KIV18",
+        "episodes": [
+            ("_-7-v5KIV18", 6.68, 189.96),      # Weasel drives off with Vicky the ice cream truck
+            ("_-7-v5KIV18", 319.04, 502.16),    # hide and seek: Green ends up at Trevor's farm
+            ("_-7-v5KIV18", 1477.08, 1657.64),  # compost for Trevor's vegetables
+            ("_-7-v5KIV18", 1657.92, 1839.0),   # camping rules; Mr Weasel's car stuck in the bog
+        ],
+    },
     "gecko_dec24": {
         "title": "Otobüs Barry, Tamirci Gelincik ve Kurtarma Helikopteri 🚌🚁 | 🐸 Gecko'nun Garajı",
         "channel": "Gecko'nun Garajı",
@@ -57,7 +71,7 @@ def join(job: dict, out: Path) -> None:
 def describe(job: dict) -> str:
     from yt_audio_filter.uploader import generate_seo_description
 
-    ids = [vid for vid, _, _ in job["episodes"]]
+    ids = list(dict.fromkeys(vid for vid, _, _ in job["episodes"]))
     line = "📺 Original: https://youtube.com/watch?v="
     text = generate_seo_description(job["title"], "", job["channel"], ids[0])
     assert text.count(line + ids[0]) == 1
@@ -77,7 +91,7 @@ def publish(name: str, playlist_id: str) -> None:
     from yt_audio_filter.workflow_runner import load_state, save_state
 
     job, video = JOBS[name], ROOT / "output" / f"{name}_joined.mp4"
-    ids = [vid for vid, _, _ in job["episodes"]]
+    ids = list(dict.fromkeys(vid for vid, _, _ in job["episodes"]))
     known = uploader.get_uploaded_source_ids(force_refresh=True)
     if any(i in known for i in ids):
         raise SystemExit(f"already on the channel: {[i for i in ids if i in known]}")
