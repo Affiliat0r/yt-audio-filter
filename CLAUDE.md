@@ -684,7 +684,7 @@ broke numpy for everything run from the repo root.
 First words for toddlers in Dutch, English, Turkish and Arabic (owner's brief of 2026-12-25, in
 `docs/lessons-learned.md` Part II, "Picture book"): a picture book on a table, one film per language.
 On one page the brush paints the thing, the word is said once, on the other page the brush writes
-it, the page turns. It opens on a title spread and ends by leafing back, each word once more. Twenty words, up to six minutes, animals without faces, no people, no music.
+it, the page turns. It opens on a title spread and ends by leafing back, each word once more. Online since 2026-12-31 in the free voice, with the owner's OK (`scripts/upload_words.py`): ar `dko2vWqe7eI`, nl `xH29M7UgSOo`, en `-MMcZJRU16s`, tr `ooe-c0OsQYs`. Twenty words, up to six minutes, animals without faces, no people, no music.
 
 ```bash
 python -m picturebook.render nl --timeline | --stills 5,12 | --range 0,30 | --only house,cat
