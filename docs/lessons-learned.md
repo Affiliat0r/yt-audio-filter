@@ -596,8 +596,29 @@ down; a tighter frame with the drop wholly against the moon or the trees.
 - **Choose the thumbnail by opening that exact frame.** `thumb_at: 60` was a giraffe
   jeep under a title saying "Fire Truck". A contact sheet made with `fps=1/N` labels
   its tiles up to a sample off, so check the frame at the second itself.
+- **Look at the characters' faces at full size, not only on the contact sheet** (2027-01-02): a "police
+  train" that looked fine at 200 px had an angry face with fangs. A rude title card ("Stupid Gang") lasted
+  four seconds and showed on a 5 s sheet only by luck. Juz Amma by Othman Al-Haddad is complete with
+  An-Nazi'at -> An-Naba.
 
 ---
+
+## The little dinosaurs (`dino/`, a story drawn in code)
+
+The owner asked (2027-01-02) to "finish up the dinosaur story from the channel ... code only, no external
+assets, give me a short vid before you do the whole thing". The story on Toy Factory (`p0FISHOs7Mk`) stops
+at 4:55 as the mother walks off with her baby; ours goes on from there with **our own** dinosaurs.
+
+- **One shader of distance fields is the whole world** (`engine/world.js`): an animal is some thirty points
+  with radii, joined softly, so it bends without a rig and looks like clay. 1080p with six samples a frame
+  takes 0.3 s on the RTX 3070: a 37 s preview in five minutes. No textures, no models, no downloads.
+- **Feet follow from the distance walked**, not from time: plant, hold, swing. Nothing slides, also uphill,
+  on a round rock and over a neck (`overCurve`: a way to walk is any line with a radius).
+- **Radii along a curve must start flat.** A taper with `sqrt(t)` has an endless slope at t = 0 and drew a
+  crease round the neck's root; `smoothstep` removed it. Measures for stripes must run on without a step
+  where two parts join.
+- **No faces** (standing rule): no eyes, no mouth. Posture tells it: heads up when they see her, a neck that
+  turns to nuzzle. No music and no speech; river, steps and calls are computed (`sound.py`).
 
 ## Counting films (`counting/`, 1 to 20)
 
@@ -711,6 +732,11 @@ Learned while building the first four pages (house, apple, cat, mosque):
   after fifty seconds of leafing back. Look at the last frame of every long hold.
 - **Tests per word pay at once:** opening all four languages found the missing q of "mosque" and
   that the Arabic book would run past six minutes.
+- **Book 2** (2027-01-02, `--book 2`, twenty new words in `WORDS2`, pictures in `pictures3.js`): most fills
+  get their brush way from the shape itself (`over`), which made twenty pictures an hour's work instead of a
+  day's. Shapes that are turned must be curves, not arcs: turning an arc's numbers also turned its flags, and
+  the key lost its ring. An Arabic word with a letter outside the grid (ر, ة, a tall ا) is read off the grid
+  as drawn and rescaled (`_in`).
 
 ---
 

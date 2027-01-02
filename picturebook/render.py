@@ -50,6 +50,31 @@ WORDS = [
     ("moon", "maan", "moon", "ay", "قَمَر"),
 ]
 
+#: the second book (owner, 2027-01-02: "4x word vids for the different langs"): twenty new words
+TITLES2 = {"nl": ["Nog meer", "eerste", "woorden"], "en": ["More", "First", "Words"], "tr": ["Yeni", "Kelimelerim"], "ar": ["كلمات", "جديدة"]}
+WORDS2 = [
+    ("sun", "zon", "sun", "güneş", "شَمْس"),
+    ("cloud", "wolk", "cloud", "bulut", "سَحَابَة"),
+    ("star", "ster", "star", "yıldız", "نَجْمَة"),
+    ("tree", "boom", "tree", "ağaç", "شَجَرَة"),
+    ("flower", "bloem", "flower", "çiçek", "زَهْرَة"),
+    ("banana", "banaan", "banana", "muz", "مَوْز"),
+    ("carrot", "wortel", "carrot", "havuç", "جَزَر"),
+    ("grapes", "druiven", "grapes", "üzüm", "عِنَب"),
+    ("lemon", "citroen", "lemon", "limon", "لَيْمُون"),
+    ("train", "trein", "train", "tren", "قِطَار"),
+    ("boat", "boot", "boat", "tekne", "قَارِب"),
+    ("plane", "vliegtuig", "plane", "uçak", "طَائِرَة"),
+    ("bicycle", "fiets", "bike", "bisiklet", "دَرَّاجَة"),
+    ("key", "sleutel", "key", "anahtar", "مِفْتَاح"),
+    ("cup", "beker", "cup", "bardak", "كُوب"),
+    ("shoe", "schoen", "shoe", "ayakkabı", "حِذَاء"),
+    ("bed", "bed", "bed", "yatak", "سَرِير"),
+    ("duck", "eend", "duck", "ördek", "بَطَّة"),
+    ("elephant", "olifant", "elephant", "fil", "فِيل"),
+    ("turtle", "schildpad", "turtle", "kaplumbağa", "سُلَحْفَاة"),
+]
+
 
 def clip(lang: str, pic: str) -> Path:
     return VOICE / lang / f"{pic}.wav"
@@ -61,11 +86,11 @@ def seconds(lang: str, pic: str) -> float:
     return round(sf.info(str(f)).duration, 3) if f.exists() else 0.8
 
 
-def open_page(lang: str, only: list | None = None):
+def open_page(lang: str, only: list | None = None, book: int = 1):
     from playwright.sync_api import sync_playwright
-    rows = [w for w in WORDS if not only or w[0] in only]
+    rows = [w for w in (WORDS2 if book == 2 else WORDS) if not only or w[0] in only]
     pages = [{"pic": w[0], "word": w[1 + LANGS.index(lang)], "dur": seconds(lang, w[0])} for w in rows]
-    cfg = {"lang": lang, "pages": pages, "title": TITLES[lang]}
+    cfg = {"lang": lang, "pages": pages, "title": (TITLES2 if book == 2 else TITLES)[lang], "cover": "flower" if book == 2 else "butterfly", "speed": 1090 if book == 2 else 980, "gap": 0.38 if book == 2 else 0.7}   # book 2: inside six minutes
     if lang == "ar":
         cfg["arabic"] = json.loads((ROOT / "data" / "arabic.json").read_text(encoding="utf-8"))
     pw = sync_playwright().start()
@@ -90,10 +115,11 @@ def main() -> None:
     ap.add_argument("--range", help="START,END in seconds")
     ap.add_argument("--timeline", action="store_true")
     ap.add_argument("--only", help="comma-separated pictures")
+    ap.add_argument("--book", type=int, choices=(1, 2), default=1)
     ap.add_argument("--out", help="folder for the stills")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    pw, browser, page, errors, pages = open_page(args.lang, args.only.split(",") if args.only else None)
+    pw, browser, page, errors, pages = open_page(args.lang, args.only.split(",") if args.only else None, args.book)
     try:
         info = page.evaluate("window.__film")
         print(f"{args.lang}: {info['duration']:.1f} s")
@@ -111,7 +137,7 @@ def main() -> None:
                 print(f"{f}  ({n} moments, {time.time() - t0:.1f} s)", flush=True)
         else:
             a, b = (float(x) for x in args.range.split(",")) if args.range else (0.0, info["duration"])
-            out = OUT / (f"picturebook_{args.lang}" + (f"_preview_{a:g}-{b:g}s" if args.range else "") + ".mp4")
+            out = OUT / (f"picturebook{args.book if args.book > 1 else ''}_{args.lang}" + (f"_preview_{a:g}-{b:g}s" if args.range else "") + ".mp4")
             encode(page, info, {i: clip(args.lang, p["pic"]) for i, p in enumerate(pages)}, out, a, min(b, info["duration"]))
             print("Rendered:", out)
         for e in dict.fromkeys(errors):

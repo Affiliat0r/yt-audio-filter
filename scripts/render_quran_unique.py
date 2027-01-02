@@ -10,6 +10,7 @@ dHash, because Toy Factory re-uploads the same episode under several titles.
     python scripts/render_quran_unique.py balad_ala           # police, Al-Balad -> Al-A'la, 9:48
     python scripts/render_quran_unique.py tariq_inshiqaq      # police, At-Tariq -> Al-Inshiqaq, 7:59
     python scripts/render_quran_unique.py mutaffifin_infitar  # fire trucks, Al-Mutaffifin -> Al-Infitar, 7:22
+    python scripts/render_quran_unique.py naziat_naba        # police, An-Nazi'at -> An-Naba, 9:25
     ... --upload PLAYLIST_ID   # publish the finished render, after the owner's OK
 
 Published 2026-12-19 in the "Quran" playlist: GFpXyWSRHjQ (Balad -> A'la) and
@@ -43,6 +44,20 @@ CACHE_DIR = Path("cache")
 # are in xTVfr5zFxCo_hRhWnCylr7s), xtRrF8N4er4 (in An-Nas -> At-Takathur), GBGDPPUQFlI and
 # fZu4gN6GDKA (the zebra-car robbery of At-Tariq).
 RENDERS = {
+    # Checked 2027-01-02 against every fingerprint. Left out of xoibkyd7sEA: 0:26-0:30 ("Stupid
+    # Gang" on screen), 6:20-9:28 (Santa). FyWkNIfcCX4 0:00-3:05: its police train has an angry face with fangs. R3sleXy-uB4 is mostly published already, and has the Joker.
+    "naziat_naba": {
+        "audio": CACHE_DIR / "audio_naziat_naba_haddad.m4a",  # An-Nazi'at 301.5-566.4, An-Naba 0-299.6
+        "metadata": Path("examples/metadata-surah-naziat-naba-haddad-police.json"),
+        "output": Path("output/naziat_naba_haddad_police.mp4"),
+        "fps": 24,
+        "thumb_at": 70.0,  # check this frame before publishing
+        "segments": [
+            ("xoibkyd7sEA", 30.54, 190.0),    # helicopter thieves lift houses away; the police bring them back
+            ("xoibkyd7sEA", 569.25, 808.0),   # a runaway thief hides in a school; a policeman takes him back
+            ("0fray-oBlfA", 1.7, 169.9),      # "Funny Thief": caught by the windmill
+        ],
+    },
     "takwir_abasa": {
         "audio": CACHE_DIR / "audio_takwir_abasa_haddad.m4a",  # At-Takwir 837.0-1003.0, Abasa 566.5-837.0
         "metadata": Path("examples/metadata-surah-takwir-abasa-haddad-police.json"),

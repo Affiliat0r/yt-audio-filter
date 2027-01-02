@@ -702,6 +702,20 @@ python -m picturebook.voice              # the free stand-in voice, unfiltered (
 It shares `paint.js`, `brush.js` and `hand.js` (the brush's movement) with `counting/engine/`: after a
 change there, compare a still of the counting film before and after.
 
+**Book 2** (`--book 2` on `picturebook.render`): twenty new words (sun to turtle), previews made 2027-01-02, full films wait for the owner's OK.
+
+## The little dinosaurs (`dino/`)
+
+Our own ending to the Toy Factory dinosaur story (owner, 2027-01-02: code only, no outside assets; a short
+preview before the whole film). Distance-field shader, computed sound, no faces, no music, no speech.
+
+```bash
+python -m dino.render --stills 4,24      # PNG frames -> output/dino/stills
+python -m dino.render                    # -> output/dino/dino_preview.mp4 (37 s)
+```
+
+`engine/world.js` is the world and the clay, `dinos.js` how an animal stands and walks, `film.js` the story.
+
 ### Legacy Streamlit UI (superseded)
 
 `src/yt_audio_filter/streamlit_app.py` still runs

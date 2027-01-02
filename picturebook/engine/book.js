@@ -16,7 +16,7 @@
   const picX = -S * PW / 2, wordX = S * PW / 2;
 
   // ------------------------------------------------------------------ strokes, in page pixels from the page's middle
-  const PIC_SPEED = 980, WORD_SPEED = 780;
+  const PIC_SPEED = CFG.speed || 980, WORD_SPEED = 780;
   const place = (st, X, col) => Object.assign(st, { X, Y: 0, col });
   function pictureParts(name) {
     return PICS[name].parts.map((q) => ({ ...q, strokes: (q.way || []).map((w) => place(makeStroke(curve(w), q.glaze ? 520 : PIC_SPEED, q.glaze ? 0.07 : 0.09, { min: q.glaze ? 0.12 : 0.25 }), picX, q.pig[0])) }));
@@ -94,7 +94,7 @@
   t += 1.2;
   for (let n = pages.length - 1; n >= 0; n--) {
     const p = pages[n]; p.again = t; audio.push({ t: +t.toFixed(3), n, what: "again" });
-    t += CFG.pages[n].dur + 0.7; backs.push({ n, t0: t }); t += BACK - (n ? 0.1 : 0);
+    t += CFG.pages[n].dur + (CFG.gap || 0.7); backs.push({ n, t0: t }); t += BACK - (n ? 0.1 : 0);
   }
   const END = t + 2.4;
   /** Which spread lies open: ``n`` (-1 = the title), and how far the leaf that brings it is over. */
@@ -141,8 +141,8 @@
   /** The title spread, painted long ago: a butterfly, and the title in two or three lines. */
   function buildTitle(kind) {
     if (kind === "p") {
-      const parts = pictureParts("butterfly"); parts.forEach((q) => q.strokes.forEach((st) => { st.t0 = -90; st.t1 = -89; }));
-      return buildPicture({ n: -1, pic: "butterfly", parts });
+      const parts = pictureParts(CFG.cover || "butterfly"); parts.forEach((q) => q.strokes.forEach((st) => { st.t0 = -90; st.t1 = -89; }));
+      return buildPicture({ n: -1, pic: CFG.cover || "butterfly", parts });
     }
     const tile = new P.Tile(SP, PH), px = RTL ? 235 : 148, step = RTL ? 330 : 178, y0 = OY - ((CFG.title.length - 1) * step) / 2 + (RTL ? 40 : 50);
     const cols = [PICS.house.word[0], PICS.apple.word[0], PICS.fish.word[0]];
