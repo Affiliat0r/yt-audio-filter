@@ -609,6 +609,13 @@ The owner asked (2027-01-02) to "finish up the dinosaur story from the channel .
 assets, give me a short vid before you do the whole thing". The story on Toy Factory (`p0FISHOs7Mk`) stops
 at 4:55 as the mother walks off with her baby; ours goes on from there with **our own** dinosaurs.
 
+- **It was the wrong story.** The owner meant their own upload `Uff0jT2zrUw` (Al-Fatiha x10): a Pixar-like
+  film that stops mid-story because the recitation ended. Rule: "from the channel" is the owner's channel
+  first; open uploads whose titles say nothing about the picture, and ask for the link before building.
+- **"Finish the story" can mean the source goes on.** The film was found by searching for its plot
+  (`hBe9-TOF3qI`, 15:25, frame for frame the same), so `scripts/render_dino_rescue.py` simply runs on.
+  Starting 32 s early from the one source leaves no join. Match the channel's sharpness by measuring it
+  (Lanczos + unsharp 0.25); Real-ESRGAN hardens faces. The clay film below is kept, not asked for.
 - **One shader of distance fields is the whole world** (`engine/world.js`): an animal is some thirty points
   with radii, joined softly, so it bends without a rig and looks like clay. 1080p with six samples a frame
   takes 0.3 s on the RTX 3070: a 37 s preview in five minutes. No textures, no models, no downloads.

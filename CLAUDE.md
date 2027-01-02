@@ -706,8 +706,8 @@ change there, compare a still of the counting film before and after.
 
 ## The little dinosaurs (`dino/`)
 
-Our own ending to the Toy Factory dinosaur story (owner, 2027-01-02: code only, no outside assets; a short
-preview before the whole film). Distance-field shader, computed sound, no faces, no music, no speech.
+A 37 s clay preview made for the wrong story (2027-01-02); the owner meant upload `Uff0jT2zrUw`, which
+`scripts/render_dino_rescue.py` continues from its real source film. Not going further unless asked. Distance-field shader, computed sound, no faces, no music, no speech.
 
 ```bash
 python -m dino.render --stills 4,24      # PNG frames -> output/dino/stills
